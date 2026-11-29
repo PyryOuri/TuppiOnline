@@ -18,6 +18,8 @@ packed rows (numpy views, valid during the call): `TorchSampler` and
 from __future__ import annotations
 
 import ctypes as C
+import json
+from pathlib import Path
 import time
 
 import numpy as np
@@ -64,9 +66,11 @@ class Buffers:
 
 
 def rollouts(env: "native.Env", choose, games: int, ruleset: int, rng_state: C.c_uint64, encoder: int = 2,
-             max_rows: int | None = None, burn_rng: bool = False, offers=None, timing: dict | None = None) -> dict:
+             max_rows: int | None = None, burn_rng: bool = False, offers=None, timing: dict | None = None,
+             starts=None) -> dict:
     """`games` random deals played to the end, every decision of every seat by `choose`.
 
+    `starts` optionally supplies scores [games, 2], dealers [games] and deal seeds [games].
     Returns what `native.ppo_rollouts` returns: packed `feat`, `hidden`, packed `mask`,
     `action`, `logp`, `team`, `deal`, `step` per decision (forced ones included) and
     `reward` per deal (team 0's match-equity change). Rows are ordered by lockstep
@@ -79,7 +83,18 @@ def rollouts(env: "native.Env", choose, games: int, ruleset: int, rng_state: C.c
            "mask": np.zeros((max_rows, buf.mb), np.uint8), "action": np.zeros(max_rows, np.uint8),
            "logp": np.zeros(max_rows, np.float32), "team": np.zeros(max_rows, np.int8),
            "deal": np.zeros(max_rows, np.int32), "step": np.zeros(max_rows, np.int16)}
-    if lib.tc_ls_begin(env._h, games, ruleset, C.byref(rng_state)) != 0:
+    if starts is None:
+        status = lib.tc_ls_begin(env._h, games, ruleset, C.byref(rng_state))
+    else:
+        scores, dealers, seeds = (
+            np.ascontiguousarray(array, dtype)
+            for array, dtype in zip(starts, (np.uint8, np.uint8, np.uint64), strict=True)
+        )
+        if scores.shape != (games, 2) or dealers.shape != (games,) or seeds.shape != (games,):
+            raise ValueError("starts requires scores [games, 2], dealers [games] and seeds [games]")
+        status = lib.tc_ls_begin_games(env._h, games, ruleset, scores.ctypes.data, dealers.ctypes.data,
+                                       seeds.ctypes.data)
+    if status != 0:
         raise RuntimeError("lockstep begin failed")
     steps = np.zeros(games, np.int16)
     rows, t_choose, t0 = 0, 0.0, time.perf_counter()
@@ -185,6 +200,29 @@ def uniform_scores(base_deals: int, seed: int) -> np.ndarray:
     out[:, 0] = np.where(lead0, 4 * level, 0)
     out[:, 1] = np.where(lead0, 0, 4 * level)
     return out
+
+
+class ScoreVisits:
+    def __init__(self, path):
+        visits = json.loads(Path(path).read_text())["visits"]
+        self.scores = np.array([row["score"] for row in visits], np.uint8)
+        self.dealers = np.array([row["dealer_team"] for row in visits], np.uint8)
+        counts = np.array([row["count"] for row in visits], np.float64)
+        self.weights = counts / counts.sum()
+
+    def duplicate_scores(self, size, seed):
+        """With team 0 dealing in duplicate, preserve the visits relative to the dealer."""
+        ids = np.random.default_rng(seed).choice(len(self.weights), size, p=self.weights)
+        scores = self.scores[ids]
+        swap = self.dealers[ids] == 1
+        scores[swap] = scores[swap, ::-1]
+        return scores
+
+    def rollout_starts(self, size, seed):
+        rng = np.random.default_rng(seed)
+        ids = rng.choice(len(self.weights), size, p=self.weights)
+        dealers = self.dealers[ids] + 2 * rng.integers(0, 2, size, dtype=np.uint8)
+        return self.scores[ids], dealers, rng.bit_generator.random_raw(size)
 
 
 def interval(values: np.ndarray) -> list[float]:

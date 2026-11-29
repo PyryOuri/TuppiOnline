@@ -20,8 +20,14 @@ stock=0
 case "${1:-}" in --stock) stock=1 ;; "") ;; *) echo "usage: build_train.sh [--stock]" >&2; exit 2 ;; esac
 
 cc="${CC:-cc}"
+omp_compile="-fopenmp"
+omp_link=""
 blas=""
-if printf '#include <cblas.h>\nint main(void){openblas_set_num_threads(1);return 0;}\n' \
+if [ "$(uname -s)" = Darwin ]; then
+  omp_compile="-Xpreprocessor -fopenmp -I/opt/homebrew/opt/libomp/include"
+  omp_link="-L/opt/homebrew/opt/libomp/lib -lomp"
+  blas="-framework Accelerate"
+elif printf '#include <cblas.h>\nint main(void){openblas_set_num_threads(1);return 0;}\n' \
      | "$cc" -x c - -o /dev/null -lopenblas 2>/dev/null; then
   blas="-lopenblas"
 else
@@ -44,7 +50,7 @@ if [ "$stock" = 1 ]; then
 else
   target="$out/libtuppi_train.so"
   # shellcheck disable=SC2086
-  "$cc" $flags -fopenmp -I"$src" -o "$target.tmp" "$here/native/tuppi_train.c" $common -lm $blas
+  "$cc" $flags $omp_compile -I"$src" -o "$target.tmp" "$here/native/tuppi_train.c" $common -lm $blas $omp_link
 fi
 mv -f "$target.tmp" "$target"
 echo "built $target"

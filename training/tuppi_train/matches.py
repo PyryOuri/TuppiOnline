@@ -106,22 +106,27 @@ def _seeds(seed: int, pair: np.ndarray, deal: np.ndarray) -> np.ndarray:
 
 
 def play_matches(env: "native.Env", choose_a, choose_b, pairs: int, seed: int, ruleset: int = 3, encoder: int = 2,
-                 max_deals: int = 2000) -> dict:
+                 max_deals: int = 2000, *, mirrored: bool = True, record=None) -> dict:
     """`pairs` mirrored pairs of complete matches from 0-0, A's pair against B's: in the first
     match of a pair A is team 0, in the second team 1; both get the same first dealer and, deal
     number by deal number, the same hands and the same stream for the heuristics' draws.
 
+    With mirrored=False, play that many independent matches. Optional record receives
+    (starting scores, dealer seats, winning teams, points) after each batch of deals.
+
     Returns `a_wins` int [pairs] (0, 1 or 2 of the pair's matches won by A), `deals` int [2 pairs],
     `visits` float [13] (deals per match at each lead level) and `telescope`, the largest
     |sum of a match's equity changes - (result - starting equity)|, which is 0 up to rounding."""
-    n = 2 * pairs
+    # With a single policy, independent matches give twice as many distinct deals.
+    copies = 2 if mirrored else 1
+    n = copies * pairs
     if n > env.n:
         raise ValueError("environment too small")
     with np.errstate(over="ignore"):
-        pair = np.repeat(np.arange(pairs), 2)
-        a_team = np.tile(np.int8([0, 1]), pairs)
+        pair = np.repeat(np.arange(pairs), copies)
+        a_team = np.tile(np.int8([0, 1])[:copies], pairs)
         score = np.zeros((n, 2), np.uint8)
-        first_dealer = np.repeat(np.random.default_rng(seed).integers(0, 4, pairs), 2).astype(np.uint8)
+        first_dealer = np.repeat(np.random.default_rng(seed).integers(0, 4, pairs), copies).astype(np.uint8)
         deals = np.zeros(n, np.int64)
         winner = np.full(n, -1, np.int8)
         visits = np.zeros(LEVELS)
@@ -151,6 +156,10 @@ def play_matches(env: "native.Env", choose_a, choose_b, pairs: int, seed: int, r
                     break
                 idx = buf.idx[:k]
                 is_a = team[:k] == mine[idx]
+                if not mirrored and choose_a is choose_b:
+                    actions[:k] = choose_a(feat[:k], mask[:k], idx, team[:k])[0]
+                    buf.step(actions, k)
+                    continue
                 for side, choose in ((is_a, choose_a), (~is_a, choose_b)):
                     if side.all():
                         actions[:k] = choose(feat[:k], mask[:k], idx, team[:k])[0]
@@ -160,13 +169,15 @@ def play_matches(env: "native.Env", choose_a, choose_b, pairs: int, seed: int, r
                 buf.step(actions, k)
             games = np.arange(m, dtype=np.int32)
             lib.tc_ls_copy_states(env._h, games.ctypes.data, m, state.ctypes.data)
+            if record is not None:
+                record(sc, dl, state["winner_team"][:m], state["points"][:m])
             total[live] += buf.total[:m]
             deals[live] += 1
             score[live] = next_scores(score[live], state["winner_team"][:m], state["points"][:m])
             ended = live[score[live].max(1) >= TARGET]
             winner[ended] = np.where(score[ended, 0] >= TARGET, 0, 1)
     a_won = (winner == a_team).astype(np.int64)
-    return {"a_wins": a_won.reshape(pairs, 2).sum(1), "deals": deals, "visits": visits / n, "team0_total": total,
+    return {"a_wins": a_won.reshape(pairs, copies).sum(1), "deals": deals, "visits": visits / n, "team0_total": total,
             "winner": winner, "first_dealer": first_dealer}
 
 

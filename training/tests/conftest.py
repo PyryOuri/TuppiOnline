@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes as C
+import os
 import sys
 from pathlib import Path
 
@@ -14,6 +15,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import tuppi_train  # noqa: E402  (selects the training library)
 from tuppi_train import tn  # noqa: E402
 from tuppi_ai import native  # noqa: E402
+
+# macOS has no process affinity API. The suite uses this only for the CPU count.
+if not hasattr(os, "sched_getaffinity"):
+    def _available_cpus(pid):
+        return set(range(min(os.cpu_count() or 1, int(os.environ.get("OMP_THREAD_LIMIT", "1024")))))
+
+    os.sched_getaffinity = _available_cpus
 
 RULESET = 3
 

@@ -1,0 +1,427 @@
+{
+  "source": {
+    "runner": "tools/score_visits.py",
+    "ruleset": 3,
+    "target": 52,
+    "policy": "Greedy vrpo4sym_v1 on all seats, native sooli heuristics",
+    "model": {
+      "path": "/Users/pyryouri/Developer/TuppiAI-symsearch-20261128/models/vrpo4sym_v1.lite.npz",
+      "sha256": "88c2ea62a28ec94822e533d20ba751393813786f0e6eb3d674aba46cb737d13b"
+    },
+    "library": {
+      "path": "/Users/pyryouri/Developer/TuppiAI-symsearch-20261128/native/libtuppi.dylib",
+      "sha256": "64dd5ef63c25f2edc6cdef5c718fc69d52286b65feef350bfe61d742b8ac1b8d"
+    },
+    "seed": 4011229,
+    "batch": 64,
+    "dealer": "First dealer is match ID modulo 4, then rotates clockwise"
+  },
+  "matches": 2000,
+  "deals": 52418,
+  "deals_per_match": 26.209,
+  "zero_share": 0.3533137471860811,
+  "cpu_seconds": 152.970414,
+  "wall_seconds": 152.97285720799846,
+  "visits": [
+    {
+      "score": [
+        0,
+        0
+      ],
+      "dealer_team": 0,
+      "count": 9275
+    },
+    {
+      "score": [
+        0,
+        0
+      ],
+      "dealer_team": 1,
+      "count": 9245
+    },
+    {
+      "score": [
+        0,
+        4
+      ],
+      "dealer_team": 0,
+      "count": 895
+    },
+    {
+      "score": [
+        0,
+        4
+      ],
+      "dealer_team": 1,
+      "count": 816
+    },
+    {
+      "score": [
+        0,
+        8
+      ],
+      "dealer_team": 0,
+      "count": 1489
+    },
+    {
+      "score": [
+        0,
+        8
+      ],
+      "dealer_team": 1,
+      "count": 1380
+    },
+    {
+      "score": [
+        0,
+        12
+      ],
+      "dealer_team": 0,
+      "count": 969
+    },
+    {
+      "score": [
+        0,
+        12
+      ],
+      "dealer_team": 1,
+      "count": 1040
+    },
+    {
+      "score": [
+        0,
+        16
+      ],
+      "dealer_team": 0,
+      "count": 1233
+    },
+    {
+      "score": [
+        0,
+        16
+      ],
+      "dealer_team": 1,
+      "count": 1137
+    },
+    {
+      "score": [
+        0,
+        20
+      ],
+      "dealer_team": 0,
+      "count": 910
+    },
+    {
+      "score": [
+        0,
+        20
+      ],
+      "dealer_team": 1,
+      "count": 790
+    },
+    {
+      "score": [
+        0,
+        24
+      ],
+      "dealer_team": 0,
+      "count": 923
+    },
+    {
+      "score": [
+        0,
+        24
+      ],
+      "dealer_team": 1,
+      "count": 875
+    },
+    {
+      "score": [
+        0,
+        28
+      ],
+      "dealer_team": 0,
+      "count": 525
+    },
+    {
+      "score": [
+        0,
+        28
+      ],
+      "dealer_team": 1,
+      "count": 539
+    },
+    {
+      "score": [
+        0,
+        32
+      ],
+      "dealer_team": 0,
+      "count": 533
+    },
+    {
+      "score": [
+        0,
+        32
+      ],
+      "dealer_team": 1,
+      "count": 546
+    },
+    {
+      "score": [
+        0,
+        36
+      ],
+      "dealer_team": 0,
+      "count": 345
+    },
+    {
+      "score": [
+        0,
+        36
+      ],
+      "dealer_team": 1,
+      "count": 394
+    },
+    {
+      "score": [
+        0,
+        40
+      ],
+      "dealer_team": 0,
+      "count": 345
+    },
+    {
+      "score": [
+        0,
+        40
+      ],
+      "dealer_team": 1,
+      "count": 374
+    },
+    {
+      "score": [
+        0,
+        44
+      ],
+      "dealer_team": 0,
+      "count": 275
+    },
+    {
+      "score": [
+        0,
+        44
+      ],
+      "dealer_team": 1,
+      "count": 246
+    },
+    {
+      "score": [
+        0,
+        48
+      ],
+      "dealer_team": 0,
+      "count": 247
+    },
+    {
+      "score": [
+        0,
+        48
+      ],
+      "dealer_team": 1,
+      "count": 229
+    },
+    {
+      "score": [
+        4,
+        0
+      ],
+      "dealer_team": 0,
+      "count": 820
+    },
+    {
+      "score": [
+        4,
+        0
+      ],
+      "dealer_team": 1,
+      "count": 961
+    },
+    {
+      "score": [
+        8,
+        0
+      ],
+      "dealer_team": 0,
+      "count": 1425
+    },
+    {
+      "score": [
+        8,
+        0
+      ],
+      "dealer_team": 1,
+      "count": 1456
+    },
+    {
+      "score": [
+        12,
+        0
+      ],
+      "dealer_team": 0,
+      "count": 891
+    },
+    {
+      "score": [
+        12,
+        0
+      ],
+      "dealer_team": 1,
+      "count": 1038
+    },
+    {
+      "score": [
+        16,
+        0
+      ],
+      "dealer_team": 0,
+      "count": 1166
+    },
+    {
+      "score": [
+        16,
+        0
+      ],
+      "dealer_team": 1,
+      "count": 1258
+    },
+    {
+      "score": [
+        20,
+        0
+      ],
+      "dealer_team": 0,
+      "count": 827
+    },
+    {
+      "score": [
+        20,
+        0
+      ],
+      "dealer_team": 1,
+      "count": 775
+    },
+    {
+      "score": [
+        24,
+        0
+      ],
+      "dealer_team": 0,
+      "count": 863
+    },
+    {
+      "score": [
+        24,
+        0
+      ],
+      "dealer_team": 1,
+      "count": 866
+    },
+    {
+      "score": [
+        28,
+        0
+      ],
+      "dealer_team": 0,
+      "count": 527
+    },
+    {
+      "score": [
+        28,
+        0
+      ],
+      "dealer_team": 1,
+      "count": 527
+    },
+    {
+      "score": [
+        32,
+        0
+      ],
+      "dealer_team": 0,
+      "count": 512
+    },
+    {
+      "score": [
+        32,
+        0
+      ],
+      "dealer_team": 1,
+      "count": 528
+    },
+    {
+      "score": [
+        36,
+        0
+      ],
+      "dealer_team": 0,
+      "count": 357
+    },
+    {
+      "score": [
+        36,
+        0
+      ],
+      "dealer_team": 1,
+      "count": 383
+    },
+    {
+      "score": [
+        40,
+        0
+      ],
+      "dealer_team": 0,
+      "count": 370
+    },
+    {
+      "score": [
+        40,
+        0
+      ],
+      "dealer_team": 1,
+      "count": 336
+    },
+    {
+      "score": [
+        44,
+        0
+      ],
+      "dealer_team": 0,
+      "count": 241
+    },
+    {
+      "score": [
+        44,
+        0
+      ],
+      "dealer_team": 1,
+      "count": 248
+    },
+    {
+      "score": [
+        48,
+        0
+      ],
+      "dealer_team": 0,
+      "count": 235
+    },
+    {
+      "score": [
+        48,
+        0
+      ],
+      "dealer_team": 1,
+      "count": 233
+    }
+  ]
+}

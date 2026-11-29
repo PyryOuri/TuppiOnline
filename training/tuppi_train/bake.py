@@ -47,6 +47,34 @@ from tuppi_ai.value import _unpack
 A = native.NUM_ACTIONS
 
 
+def rank_canonical(x: torch.Tensor, legal: torch.Tensor, logp: torch.Tensor) -> torch.Tensor:
+    """Move each publicly equivalent play class to its lowest card.
+
+    An opponent's unplayed card or a card in the current trick can distinguish
+    ranks. A shown legal card is its own class. Bid actions keep their policy.
+    """
+    unseen = x[:, symmetry._F_UNSEEN:symmetry._F_UNSEEN + 52].bool()
+    trick = x[:, 676:832].reshape(-1, 3, 52).bool().any(1)
+    shown = x[:, symmetry._F_SHOW:symmetry._F_SHOW + 224].reshape(-1, 4, 56)[:, :, :52].bool().any(1)
+    eligible = legal[:, :52] & ~shown
+    # An ineligible shown card can be skipped when it is held by the actor.
+    cards = torch.arange(52, device=x.device).reshape(4, 13)
+    ranks = torch.arange(13, device=x.device)
+    blocks = (unseen | trick).reshape(-1, 4, 13)
+    starts = torch.where(blocks, ranks, -1).cummax(2).values
+    eligible = eligible.reshape(-1, 4, 13)
+    marks = torch.where(eligible, cards, 52)
+    # Within the current uninterrupted interval, find the first eligible rank.
+    group = starts + 1
+    first = torch.full((len(x), 4, 14), 52, dtype=torch.long, device=x.device)
+    first.scatter_reduce_(2, group, marks, reduce="amin", include_self=True)
+    dest = torch.where(eligible, first.gather(2, group), cards).reshape(-1, 52)
+    mass = torch.zeros_like(logp[:, :52]).scatter_add_(1, dest, logp[:, :52].exp())
+    result = logp.clone()
+    result[:, :52] = mass.clamp_min(torch.finfo(mass.dtype).tiny).log().masked_fill(mass == 0, -1e9)
+    return torch.where(symmetry.is_showing(x)[:, None], logp, result)
+
+
 @dataclass
 class Config:
     teacher: str = "sym:vrpo4_final.pt"
@@ -54,6 +82,8 @@ class Config:
     width: int = 0                   # with init: 0 = its shape
     blocks: int = 0
     panel: str = "vrpo4_final.pt,vrpo3_final.pt,vrpo1_actor_0504.pt"   # the first is the base
+    rank_canonical: bool = False
+    sooli_play_heuristic: bool = False
     offer_model: str = ""
     ruleset: int = 3
     games_per_iter: int = 16384
@@ -123,7 +153,7 @@ class Baker:
 
     def _env(self, n: int) -> "native.Env":
         env = native.Env(n, self.cfg.seed, self.table, single_deal=True, encoder=self.encoder)
-        env.set_sooli(0, False, False, 0.0)
+        env.set_sooli(play_heur=self.cfg.sooli_play_heuristic)
         return env
 
     def _run(self, module, x):
@@ -159,7 +189,8 @@ class Baker:
             for i in range(0, len(feat), 32768):
                 x = _unpack(feat[i:i + 32768], self.dim)
                 legal = _unpack(mask[i:i + 32768], A).bool()
-                out[i:i + 32768] = torch.log_softmax(self._run(self.teacher, x).float().masked_fill(~legal, -1e9), 1)
+                logp = torch.log_softmax(self._run(self.teacher, x).float().masked_fill(~legal, -1e9), 1)
+                out[i:i + 32768] = rank_canonical(x, legal, logp) if self.cfg.rank_canonical else logp
         return out
 
     # ------------------------------------------------------------- training
@@ -208,7 +239,7 @@ class Baker:
         self.iteration += 1
         row = {"iteration": self.iteration, "rows": n, "played_by": played_by, "kl_first": losses[0],
                "kl": float(np.mean(losses)), "agree": agree, "lr": lr, "play_s": round(t_play, 2)}
-        if self.iteration % cfg.eval_every == 0:
+        if cfg.eval_every and self.iteration % cfg.eval_every == 0:
             self._judge(row)
         if cfg.milestone_every and self.iteration % cfg.milestone_every == 0:
             folder = self.out / "students"

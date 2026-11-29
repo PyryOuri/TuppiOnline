@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import argparse
 import ctypes as C
+import copy
+import math
 import json
 import signal
 import time
@@ -64,6 +66,11 @@ class Config:
     critic_epochs: int = 4
     minibatch: int = 16384
     lr_actor: float = 3e-5
+    lr_schedule: str = "constant"
+    lr_final: float = 1e-6
+    lr_decay_iters: int = 150
+    lr_decay_hours: float = 0.0      # optional cumulative runtime horizon, including warm-up
+    ema_decay: float = 0.0
     lr_critic: float = 3e-4
     critic_width: int = 512
     critic_blocks: int = 4
@@ -78,6 +85,9 @@ class Config:
     warmup_tol: float = 0.01
     actor_ramp: int = 30             # iterations over which the actor's rate rises from a third to lr_actor
     collector: str = "lockstep"      # or "native"
+    sooli_play: str = "solver"
+    eval_sooli_play: str = "solver"
+    scores: str = ""                 # default native mix, or visits:<json> for lockstep
     eval_every: int = 25
     eval_base: int = 2048
     eval_seed: int = 20261125
@@ -109,6 +119,18 @@ class Learner:
         device.setup(self.dev, cfg.tf32)
         torch.manual_seed(cfg.seed)
         self.actor = qmodel.load(cfg.init, self.dev).train()
+        if cfg.sooli_play not in ("solver", "heuristic") or cfg.eval_sooli_play not in ("solver", "heuristic"):
+            raise ValueError("sooli play must be solver or heuristic")
+        if cfg.lr_schedule not in ("constant", "cosine") or cfg.lr_decay_iters < 1:
+            raise ValueError("use a constant or cosine schedule with positive decay iterations")
+        if not 0 <= cfg.ema_decay < 1:
+            raise ValueError("ema_decay must be in [0, 1)")
+        self.ema = copy.deepcopy(self.actor).eval().requires_grad_(False) if cfg.ema_decay else None
+        self.visits = None
+        if cfg.scores:
+            if cfg.collector != "lockstep" or not cfg.scores.startswith("visits:"):
+                raise ValueError("scores requires the lockstep collector and visits:<json>")
+            self.visits = lockstep.ScoreVisits(cfg.scores.removeprefix("visits:"))
         self.encoder, self.dim = self.actor.encoder, native.feature_dim(self.actor.encoder)
         self.critic = Critic(self.dim + HIDDEN_BITS, cfg.critic_width, cfg.critic_blocks).to(self.dev)
         critic_opt = self._load_critic(cfg.critic_init) if cfg.critic_init else None
@@ -125,6 +147,7 @@ class Learner:
         self.amp = device.AMP[cfg.amp]
         self.scale_a = torch.amp.GradScaler(self.dev.type, enabled=cfg.amp == "fp16")
         self.scale_c = torch.amp.GradScaler(self.dev.type, enabled=cfg.amp == "fp16")
+        self._offer = None
         if cfg.offer_model:
             from tuppi_ai.offer_screen import load as load_offer
             om, _ = load_offer(cfg.offer_model)
@@ -137,8 +160,8 @@ class Learner:
         table = Equity.load(EQUITY).table
         self.env = native.Env(cfg.games_per_iter, cfg.seed, table, single_deal=True, encoder=self.encoder)
         self.env_eval = native.Env(8 * cfg.eval_base, cfg.seed + 2, table, single_deal=True, encoder=self.encoder)
-        for env in (self.env, self.env_eval):
-            env.set_sooli(0, False, False, 0.0)
+        self.env.set_sooli(play_heur=cfg.sooli_play == "heuristic")
+        self.env_eval.set_sooli(play_heur=cfg.eval_sooli_play == "heuristic")
         if cfg.collector == "native":
             self.env.set_incremental(True, self.actor.config["width"])
             native.set_rollout_chunk(128)
@@ -152,6 +175,7 @@ class Learner:
         self.gen = device.generator(self.dev, cfg.seed + 101)
         self.iteration = 0
         self.warm = cfg.warmup_max > 0      # the actor is still frozen
+        self.actor_start_seconds = None
         self.actor_iters = 0                # iterations in which the actor was updated
         self.mc_hist: list[float] = []      # critic error against Monte-Carlo returns, per iteration
         self.below = 0                      # consecutive evaluations significantly below the parent
@@ -198,8 +222,10 @@ class Learner:
                                        self.rng, cfg.temperature)
         sampler = lockstep.TorchSampler(self.actor, self.dev, cfg.temperature, self.gen, self.encoder,
                                         amp=self.amp)
+        starts = (self.visits.rollout_starts(cfg.games_per_iter, cfg.seed * 1_000_003 + self.iteration)
+                  if self.visits is not None else None)
         return lockstep.rollouts(self.env, sampler, cfg.games_per_iter, cfg.ruleset, self.rng, self.encoder,
-                                 timing=timing)
+                                 timing=timing, starts=starts)
 
     def _run(self, module, x):
         """A network forward in the run's precision; float32 out. With amp off this is module(x)."""
@@ -226,6 +252,21 @@ class Learner:
             opt.step()
 
     # ---------------------------------------------------------------- update
+    def actor_lr(self) -> float:
+        cfg = self.cfg
+        lr = cfg.lr_actor
+        if cfg.lr_schedule == "cosine":
+            if self.actor_start_seconds is None:
+                self.actor_start_seconds = self.seconds
+            if cfg.lr_decay_hours:
+                horizon = max(1.0, 3600 * cfg.lr_decay_hours - self.actor_start_seconds)
+                progress = (self.seconds - self.actor_start_seconds) / horizon
+            else:
+                progress = self.actor_iters / max(1, cfg.lr_decay_iters - 1)
+            lr = cfg.lr_final + 0.5 * (lr - cfg.lr_final) * (1 + math.cos(math.pi * min(1.0, progress)))
+        ramp = 1.0 if cfg.actor_ramp <= 0 else (1.0 + 2.0 * min(1.0, self.actor_iters / cfg.actor_ramp)) / 3.0
+        return lr * ramp
+
     def update(self, d: dict) -> dict:
         """The update of `tuppi_ai.vrpo.VRPO.iterate` on one batch of rollouts."""
         cfg, dev = self.cfg, self.dev
@@ -300,8 +341,7 @@ class Learner:
         # actor (after the critic warm-up)
         stats = {"kl": None, "clip_frac": None, "epochs": 0, "lr_actor": None}
         if train_actor:
-            lr = cfg.lr_actor * (1.0 if cfg.actor_ramp <= 0 else
-                                 (1.0 + 2.0 * min(1.0, self.actor_iters / cfg.actor_ramp)) / 3.0)
+            lr = self.actor_lr()
             for group in self.opt_a.param_groups:
                 group["lr"] = lr
             a_norm = (adv - adv[choice].mean()) / (adv[choice].std() + 1e-8)
@@ -327,6 +367,10 @@ class Learner:
                          "lr_actor": lr}
                 if stats["kl"] > cfg.max_kl:
                     break
+            if self.ema is not None:
+                with torch.no_grad():
+                    for averaged, live in zip(self.ema.parameters(), self.actor.parameters()):
+                        averaged.lerp_(live, 1 - cfg.ema_decay)
             self.actor_iters += 1
         self.iteration += 1
         return {"iteration": self.iteration, "rows": n, "deals": cfg.games_per_iter,
@@ -367,17 +411,24 @@ class Learner:
             return lockstep.TorchGreedy(net, self.dev, self.encoder)
 
         out = {}
-        for name, net in self.panel:
-            vals = lockstep.duplicate_eval(env, chooser(self.actor), chooser(net), base, cfg.ruleset,
-                                           C.c_uint64(seed if seed is not None else cfg.eval_seed), self.encoder)
-            out[name] = lockstep.interval(vals)
+        live_sooli = cfg.eval_sooli_play == "heuristic"
+        if live_sooli:
+            native.set_offer_model(None)
+        try:
+            for name, net in self.panel:
+                vals = lockstep.duplicate_eval(env, chooser(self.actor), chooser(net), base, cfg.ruleset,
+                                               C.c_uint64(seed if seed is not None else cfg.eval_seed), self.encoder)
+                out[name] = lockstep.interval(vals)
+        finally:
+            if live_sooli:
+                native.set_offer_model(self._offer)
         return out
 
     def _env(self, n: int) -> "native.Env":
         from tuppi_ai.best import EQUITY
         from tuppi_ai.equity import Equity
         env = native.Env(n, self.cfg.seed + 3, Equity.load(EQUITY).table, single_deal=True, encoder=self.encoder)
-        env.set_sooli(0, False, False, 0.0)
+        env.set_sooli(play_heur=self.cfg.eval_sooli_play == "heuristic")
         return env
 
     def _judge(self, row: dict) -> None:
@@ -385,12 +436,16 @@ class Learner:
         cfg = self.cfg
         result = self.evaluate()
         row["eval"] = result
+        if self.ema is not None:
+            self.save_ema()
         if not self.panel:
             return
         mean, half = result[self.panel[0][0]]
         if self.best["mean"] is None or mean > self.best["mean"]:
             self.best = {"mean": mean, "iteration": self.iteration}
-            qmodel.save(self._actor_cpu(), self.out / "best_actor.pt", iteration=self.iteration, eval=result)
+            actor = self._actor_cpu()
+            checkpoint.atomic_save(dict(config=actor.config, state=actor.state_dict(), iteration=self.iteration,
+                                        eval=result), self.out / "best_actor.pt")
         self.below = self.below + 1 if mean + half < 0 else 0
         if cfg.stop_patience and self.below >= cfg.stop_patience:
             self.stopped = (f"guard: {self.below} evaluations significantly below {self.panel[0][0]} "
@@ -423,6 +478,11 @@ class Learner:
             self.save()
         return row
 
+    def save_ema(self) -> None:
+        checkpoint.atomic_save({"config": self.actor.config,
+                                "state": {k: v.detach().cpu() for k, v in self.ema.state_dict().items()},
+                                "iteration": self.iteration}, self.out / "ema_actor.pt")
+
     def _milestone(self) -> None:
         folder = self.out / "actors"
         folder.mkdir(parents=True, exist_ok=True)
@@ -437,6 +497,8 @@ class Learner:
         return {
             "config": asdict(self.cfg), "iteration": self.iteration,
             "actor_config": self.actor.config, "actor": cpu(self.actor.state_dict()),
+            "ema": cpu(self.ema.state_dict()) if self.ema is not None else None,
+            "actor_start_seconds": self.actor_start_seconds,
             "critic_config": self.critic.config, "critic": cpu(self.critic.state_dict()),
             "opt_a": self.opt_a.state_dict(), "opt_c": self.opt_c.state_dict(),
             "scale_a": self.scale_a.state_dict(), "scale_c": self.scale_c.state_dict(),
@@ -459,6 +521,9 @@ class Learner:
         if s["actor_config"] != self.actor.config or s["critic_config"] != self.critic.config:
             raise ValueError("the checkpoint's network shapes differ from this configuration")
         self.actor.load_state_dict(s["actor"])
+        if self.ema is not None:
+            self.ema.load_state_dict(s.get("ema") or s["actor"])
+        self.actor_start_seconds = s.get("actor_start_seconds")
         self.critic.load_state_dict(s["critic"])
         self.opt_a.load_state_dict(s["opt_a"])
         self.opt_c.load_state_dict(s["opt_c"])

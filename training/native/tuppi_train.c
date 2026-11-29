@@ -25,7 +25,7 @@
 
 #include <omp.h>
 
-#ifdef TC_HOSTED_BLAS
+#if defined(TC_HOSTED_BLAS) && !defined(__APPLE__)
 void openblas_set_num_threads(int n);
 #endif
 
@@ -42,7 +42,7 @@ void tc_train_init(void) {
   tc_deal_init_v(&d, hands, 0, 0, 0, 3);
   tc_observe(&d, d.cur, &o);
   tc_sample_world(&o, &r, &w);
-#ifdef TC_HOSTED_BLAS
+#if defined(TC_HOSTED_BLAS) && !defined(__APPLE__)
   openblas_set_num_threads(1);
 #endif
 }
