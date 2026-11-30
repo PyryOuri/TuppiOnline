@@ -1,7 +1,9 @@
 """Verify the named lite bots in the final, Torch-free product filesystem: Nelli 1.0
 (heidi05, VRPO3) against heidi-reference.json and Nelli 1.1 (nelli11, the new base
-network) against heidi12-reference.json and Nelli 1.5 (nelli15, vrpo4sym_v1) against
-nelli15-reference.json, all Python LiteAgent C1H references."""
+network) against heidi12-reference.json, Nelli 1.5 (nelli15, vrpo4sym_v1) against
+nelli15-reference.json, all Python LiteAgent C1H references, and hosted Nelli 1.6 (nelli16,
+HostedLiteAgent options "c1h_look": C1H plus the endgame look-ahead, showing fix off as in the server
+process) against nelli16-hosted-reference.json (nine cursor words; checkpoint lite.v3)."""
 import hashlib
 import importlib.util
 import json
@@ -22,12 +24,15 @@ assert lite_options() == 'off', 'New bot must remain opt-in'
 assert HostedLiteAgent(1).checkpoint()['schema'] == 'tuppi.hosted.controller.lite.v1'
 references = {'heidi05': (root / 'qualification/heidi-reference.json', 'v3'),
               'nelli11': (root / 'qualification/heidi12-reference.json', 'v4'),
-              'nelli15': (root / 'qualification/nelli15-reference.json', 'sym')}
+              'nelli15': (root / 'qualification/nelli15-reference.json', 'sym'),
+              'nelli16': (root / 'qualification/nelli16-hosted-reference.json', 'sym')}
+OPTIONS = {'nelli16': 'c1h_look'}
 cards_by_id = {card_to_index(card): card for card in FULL_DECK}
 def split(value): return [value & 0xffffffff, value >> 32]
 def cursors(agents):
     values = [agent.checkpoint() for agent in agents.values()]
-    return [split(item['rng']) + [0] + split(item['gate_rng']) + split(item['belief_rng']) for item in values]
+    return [split(item['rng']) + [0] + split(item['gate_rng']) + split(item['belief_rng'])
+            + (split(item['look_rng']) if 'look_rng' in item else []) for item in values]
 decisions = {}
 with trusted_transitions():
     for bot, (reference, network) in references.items():
@@ -35,7 +40,8 @@ with trusted_transitions():
         assert len(cases) == 6, bot
         decisions[bot] = 0
         for test in cases:
-            agents = {seat: HostedLiteAgent(seat, options='c1h', model=network) for seat in range(4)}
+            options = OPTIONS.get(bot, 'c1h')
+            agents = {seat: HostedLiteAgent(seat, options=options, model=network) for seat in range(4)}
             for agent in agents.values(): agent.set_human_seats(test['humanSeats'])
             state = begin_explicit_deal(create_match(initial_score=MatchScore(*test['score']), initial_dealer=test['dealer'],
                 match_ref='heidi-final-image', ruleset_id=RulesetId.PROJECT_TARGET_V3),
@@ -50,7 +56,7 @@ with trusted_transitions():
                 assert action_id(action) == step['action']
                 assert cursors(agents) == step['context']
                 if index == 12:
-                    restored = HostedLiteAgent(seat, options='c1h', model=network); restored.restore(before)
+                    restored = HostedLiteAgent(seat, options=options, model=network); restored.restore(before)
                     restored.set_human_seats(test['humanSeats'])
                     assert restored.choose_action(observation) == action
                     assert restored.checkpoint() == agents[seat].checkpoint()
@@ -59,7 +65,7 @@ assert 'torch' not in sys.modules
 report = {'passed': True, 'cases': {bot: 6 for bot in references}, 'decisions': decisions, 'three_rng_cursors_exact': True,
     'continuation_exact': True, 'default_options': 'off', 'torch_imported': False,
     'reference_sha256': {bot: hashlib.sha256(path.read_bytes()).hexdigest() for bot, (path, _) in references.items()},
-    'scope': 'Nelli 1.0 (formerly Heidi 0.5), Nelli 1.1 (VRPO4) and Nelli 1.5 (vrpo4sym_v1) fixed final-image parity and continuation, '
-             'not human strength or Render capacity'}
+    'scope': 'Nelli 1.0 (formerly Heidi 0.5), Nelli 1.1 (VRPO4), Nelli 1.5 (vrpo4sym_v1) and hosted Nelli 1.6 (C1H_LOOK, '
+             'showing fix off) fixed final-image parity and continuation, not human strength or Render capacity'}
 (root / 'qualification/heidi-result.json').write_text(json.dumps(report, indent=2) + '\n')
 print(json.dumps(report))

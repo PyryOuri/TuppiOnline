@@ -26,3 +26,9 @@ Heidi 1.5 release (28 November 2026): the current runtime `33ef8f37...` and the
 hosted `ai/` are built from TuppiAI b229db7 (TuppiAI-symsearch-20261128, native controller with the
 look-ahead modes 5 and 6) with the tools of TuppiBrowser-heidi20-20261128. The Dan 1.1 runtime (72bd855d...) and the
 Heidi 1.2 runtime (d0ef4461...) stay retained with their snapshots above.
+
+Heidi 1.6 release (30 November 2026): the current runtime `ffda458a...` and the
+hosted `ai/` are built from TuppiAI 326f59b (TuppiAI-heidi16-20261130, native controller with the
+release-candidate modes 7 (Heidi 1.6) and 8 (Nelli 1.6)) with the tools of TuppiBrowser-heidi16-20261130. The Heidi 1.5
+runtime (33ef8f37...), the Dan 1.1 runtime (72bd855d...) and the Heidi 1.2 runtime (d0ef4461...) stay
+retained with their snapshots above.

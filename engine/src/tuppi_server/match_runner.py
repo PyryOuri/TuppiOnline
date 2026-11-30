@@ -104,13 +104,25 @@ NELLI15_PROFILE_KEY = "tuppi_ai_lite_c1h_v3"
 #: 64 worlds, PIB4; models/compact_sym). Shares the one search-table slot with
 #: Heidi 1.1 and 1.2.
 HEIDI15_PROFILE_KEY = "tuppi_ai_heidi15_sym64_v1"
+#: Heidi 1.6: RC2c, Heidi 1.5 plus a complete late-trick shortlist and a 256-world
+#: re-check (compact controller mode 7, models/compact_sym). Shares the one
+#: search-table slot with Heidi 1.1, 1.2 and 1.5.
+HEIDI16_PROFILE_KEY = "tuppi_ai_heidi16_sym64_v1"
+#: Nelli 1.6: RC1 v2, Nelli 1.5's lite C1H bot plus the 64-world endgame
+#: look-ahead in tricks 10-13 (tuppi_ai.lite.C1H_LOOK on MODEL_SYM; the browser's
+#: controller mode 8). Hosted in the server process like the other lite bots,
+#: with the process-wide showing fix off (owner, 30 November 2026).
+NELLI16_PROFILE_KEY = "tuppi_ai_nelli16_sym64_v1"
 DAN11_PROFILE_KEY = "tuppi_ai_dan11_v1"
 #: The hosted lite C1H profiles and the hosted search profiles. A room record
 #: of each family keeps its own schema version (rooms.py, persistence.py).
-HEIDI_LITE_PROFILE_KEYS = frozenset({HEIDI_LITE_PROFILE_KEY, NELLI11_PROFILE_KEY, NELLI15_PROFILE_KEY})
-HEIDI_SEARCH_PROFILE_KEYS = frozenset({HEIDI_SEARCH_PROFILE_KEY, HEIDI12_PROFILE_KEY, HEIDI15_PROFILE_KEY})
+HEIDI_LITE_PROFILE_KEYS = frozenset({HEIDI_LITE_PROFILE_KEY, NELLI11_PROFILE_KEY, NELLI15_PROFILE_KEY,
+                                     NELLI16_PROFILE_KEY})
+HEIDI_SEARCH_PROFILE_KEYS = frozenset({HEIDI_SEARCH_PROFILE_KEY, HEIDI12_PROFILE_KEY, HEIDI15_PROFILE_KEY,
+                                       HEIDI16_PROFILE_KEY})
 #: Compact controller mode of each hosted search profile.
-HEIDI_SEARCH_MODES = {HEIDI_SEARCH_PROFILE_KEY: 2, HEIDI12_PROFILE_KEY: 4, HEIDI15_PROFILE_KEY: 5}
+HEIDI_SEARCH_MODES = {HEIDI_SEARCH_PROFILE_KEY: 2, HEIDI12_PROFILE_KEY: 4, HEIDI15_PROFILE_KEY: 5,
+                      HEIDI16_PROFILE_KEY: 7}
 #: Display names. Profile keys stay as stored; Nelli 1.0 was Heidi 0.5 and
 #: Heidi 1.1 was Heidi 1.0 (the same bots under new names).
 BOT_DISPLAY_NAMES = {
@@ -121,6 +133,8 @@ BOT_DISPLAY_NAMES = {
     HEIDI12_PROFILE_KEY: "Heidi 1.2",
     NELLI15_PROFILE_KEY: "Nelli 1.5",
     HEIDI15_PROFILE_KEY: "Heidi 1.5",
+    NELLI16_PROFILE_KEY: "Nelli 1.6",
+    HEIDI16_PROFILE_KEY: "Heidi 1.6",
     DAN11_PROFILE_KEY: "Dan 1.1",
 }
 TUPPI_AI_WORLDS = 1024
@@ -192,6 +206,12 @@ def _construct_ai_agents(
     if profile_key == DAN11_PROFILE_KEY:
         from .hosted_bot import HostedDanAgent
         return {seat: HostedDanAgent(seat) for seat in seats}
+    if profile_key == NELLI16_PROFILE_KEY:
+        if os.environ.get("TUPPI_HOSTED_BOT") == "1":
+            from .hosted_bot import hosted_agents
+            return hosted_agents(seats, options="c1h_look", model="sym")
+        from tuppi_ai.lite import C1H_LOOK, MODEL_SYM, LiteAgent
+        return {seat: LiteAgent(seat, options=C1H_LOOK, model=MODEL_SYM) for seat in seats}
     if profile_key in HEIDI_SEARCH_PROFILE_KEYS:
         if os.environ.get("TUPPI_HOSTED_BOT") != "1":
             raise ValueError(f"{BOT_DISPLAY_NAMES[profile_key]} online requires the hosted compact worker")

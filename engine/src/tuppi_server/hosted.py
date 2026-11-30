@@ -113,13 +113,14 @@ def _verified_model_manifest(root: Path, level: str) -> dict:
     full = models / "hosted-models.json"
     if level == "lite" and lite.is_file():
         # The d1 options also read the equity table (TUPPI_HOSTED_LITE_OPTIONS).
-        # Nelli 1.1 (tuppi_ai_lite_c1h_v2) plays vrpo4_final.lite.npz and Nelli 1.5
-        # (tuppi_ai_lite_c1h_v3) vrpo4sym_v1.lite.npz, so every lite package lists
-        # and verifies both: no network is loaded unverified.
+        # Nelli 1.1 (tuppi_ai_lite_c1h_v2) plays vrpo4_final.lite.npz, Nelli 1.5
+        # (tuppi_ai_lite_c1h_v3) vrpo4sym_v1.lite.npz and Nelli 1.6 also its
+        # look-ahead's vrpo4sym_small_v1.lite.npz, so every lite package lists and
+        # verifies them all: no network is loaded unverified.
         from .hosted_bot import lite_options
         path = lite
         names = set(json.loads(lite.read_text()))
-        networks = {"vrpo3_final.lite.npz", "vrpo4_final.lite.npz", "vrpo4sym_v1.lite.npz"}
+        networks = {"vrpo3_final.lite.npz", "vrpo4_final.lite.npz", "vrpo4sym_v1.lite.npz", "vrpo4sym_small_v1.lite.npz"}
         expected = networks | {"equity_incumbent.json"} if (
             lite_options() != "off" or "equity_incumbent.json" in names) else networks
     else:
@@ -127,7 +128,7 @@ def _verified_model_manifest(root: Path, level: str) -> dict:
             raise RuntimeError("this runtime contains only the lite bot; use the full image for TUPPI_HOSTED_BOT_LEVEL=full")
         path = full
         expected = {"vrpo1_actor_0504.pt", "vrpo3_final.pt", "equity_incumbent.json", "vrpo3_final.lite.npz",
-                    "vrpo4_final.pt", "vrpo4_final.lite.npz", "vrpo4sym_v1.lite.npz"}
+                    "vrpo4_final.pt", "vrpo4_final.lite.npz", "vrpo4sym_v1.lite.npz", "vrpo4sym_small_v1.lite.npz"}
     manifest = json.loads(path.read_text())
     if type(manifest) is not dict or set(manifest) != expected:
         raise RuntimeError("hosted model manifest fields are invalid")
@@ -154,22 +155,25 @@ def verify_bot_identity(level: str = "full") -> dict:
         **({"heidi10": {"worlds": 1024, "inference": 8, "max_active_tables": 1,
                         "models_sha256": heidi_identity()},
             "heidi15": {"worlds": 64, "inference": 4, "max_active_tables": 1,
+                        "models_sha256": heidi15_identity()},
+            "heidi16": {"worlds": 64, "inference": 4, "max_active_tables": 1,
                         "models_sha256": heidi15_identity()}} if level == "lite" and heidi_enabled() else {}),
         "models_sha256": hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest(),
         "native_sha256": hashlib.sha256(Path(native.lib._name).read_bytes()).hexdigest()}
 
 
 def bot_options(identity: dict) -> list[dict]:
-    """The bots new rooms may choose. Nelli 1.0/1.1 and Heidi 1.1/1.2 are no
-    longer offered; rooms that chose them keep them (match_runner.py). Heidi 1.5
-    needs the hosted compact worker (TUPPI_HOSTED_HEIDI10=1, the identity's
-    ``heidi15`` entry), which serves every search profile one table at a time."""
-    from .match_runner import BOT_DISPLAY_NAMES, HEIDI15_PROFILE_KEY, NELLI15_PROFILE_KEY, TUPPI_AI_PROFILE_KEY, DAN11_PROFILE_KEY
+    """The bots new rooms may choose. Nelli 1.0-1.5 and Heidi 1.1-1.5 are no
+    longer offered; rooms that chose them keep them (match_runner.py). Nelli 1.6
+    is a lite bot of this process; Heidi 1.6 needs the hosted compact worker
+    (TUPPI_HOSTED_HEIDI10=1, the identity's ``heidi16`` entry), which serves every
+    search profile one table at a time."""
+    from .match_runner import BOT_DISPLAY_NAMES, HEIDI16_PROFILE_KEY, NELLI16_PROFILE_KEY, TUPPI_AI_PROFILE_KEY, DAN11_PROFILE_KEY
     if identity.get("level") != "lite":
         return []
-    return ([{"profile": key, "name": BOT_DISPLAY_NAMES[key]} for key in (TUPPI_AI_PROFILE_KEY, NELLI15_PROFILE_KEY)] +
-            ([{"profile": HEIDI15_PROFILE_KEY, "name": BOT_DISPLAY_NAMES[HEIDI15_PROFILE_KEY], "max_active_tables": 1}]
-             if identity.get("heidi15") else []) +
+    return ([{"profile": key, "name": BOT_DISPLAY_NAMES[key]} for key in (TUPPI_AI_PROFILE_KEY, NELLI16_PROFILE_KEY)] +
+            ([{"profile": HEIDI16_PROFILE_KEY, "name": BOT_DISPLAY_NAMES[HEIDI16_PROFILE_KEY], "max_active_tables": 1}]
+             if identity.get("heidi16") else []) +
             ([{"profile": DAN11_PROFILE_KEY, "name": BOT_DISPLAY_NAMES[DAN11_PROFILE_KEY]}]
              if identity.get("dan11") else []))
 
@@ -284,8 +288,9 @@ class HostedBoundary:
             # while paused or temporarily human-only. Expiry never merely
             # discounts a resumable table and admits a second search table.
             with heidi_admission:
-                # Heidi 1.1 and Heidi 1.2 share the one compact worker: at most
-                # one unfinished search table of either kind.
+                # Heidi 1.1, 1.2, 1.5 and 1.6 share the one compact worker: at
+                # most one unfinished search table of any of them (Nelli 1.6 is a
+                # lite bot: no table limit).
                 from .match_runner import HEIDI_SEARCH_PROFILE_KEYS
                 from .rooms import RoomError
                 room, _ = game.rooms.session(code=code, token=token)

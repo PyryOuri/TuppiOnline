@@ -148,3 +148,25 @@ earlier browser runtimes stay served byte-identical. Details: engine docs `HEIDI
 (TuppiProject ccd52b7). The Docker build runs `qualify_compact.py --mode 5`
 and `qualify_heidi.py` (Nelli 1.5) in the final filesystem, so a mismatch there fails the build
 before deploy.
+
+## Heidi 1.6 and Nelli 1.6 (30 November 2026)
+
+New rooms are offered Nelli 1.6 (profile `tuppi_ai_nelli16_sym64_v1`: Nelli 1.5's lite C1H bot on
+vrpo4sym_v1 plus the 64-world endgame look-ahead in tricks 10-13, `LiteAgent(C1H_LOOK, MODEL_SYM)`) and Heidi 1.6
+(profile `tuppi_ai_heidi16_sym64_v1`: mode 7, Heidi 1.5 plus a complete late-trick shortlist and a
+256-world re-check in tricks 5-13) instead of Nelli 1.5 and Heidi 1.5; the browser offers them locally
+(bot ids `nelli16` = controller mode 8, `heidi16` = mode 7, runtime `ffda458a...`). Heidi 1.6 reads
+`ai/models/compact_sym`, runs in the one compact (Heidi) worker and shares the one-table reservation
+(`heidi_busy`). Hosted Nelli 1.6 is a lite bot of the server process, like hosted Nelli 1.5, with the
+process-wide showing fix off (owner's choice, 30 November 2026: a separate mode-8 worker did not fit in
+512 MiB); the browser's mode 8 has it on. Its look-ahead adds `ai/models/vrpo4sym_small_v1.lite.npz`
+(listed in the lite manifest). A 4,096-deal duplicate of exactly this hosted variant against hosted Nelli
+1.5 confirmed its gain before release (audit_deliverables/tuppi_heidi16_release_20261130/RELEASE.md).
+Checkpoints: `tuppi.hosted.controller.heidi16.v1` (worlds 64, inference 4, the compact_sym manifest
+sha256) and `tuppi.hosted.controller.lite.v3` (Nelli 1.6: lite.v2 plus the look-ahead cursor); room
+records v7 (Heidi 1.6) and v6 (Nelli 1.6). A server older than this release refuses Heidi 1.6 and
+Nelli 1.6 rooms, so finish or close them before a rollback. Saved Heidi 1.1/1.2/1.5 and Nelli 1.0-1.5
+rooms keep their bot and name; earlier browser runtimes stay served byte-identical. Details: engine
+docs `HEIDI16_SERVER.md` (TuppiProject 6a69695). The Docker build runs
+`qualify_compact.py --mode 7` and `--mode 8` and `qualify_heidi.py` (incl. hosted Nelli 1.6) in the final
+filesystem.

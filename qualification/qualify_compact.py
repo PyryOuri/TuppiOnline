@@ -4,7 +4,11 @@ The compact directory holds three networks (roles 0, 1, 2). --mode 2 (Heidi 1.1,
 default) uses compact-reference.json; --mode 4 (Heidi 1.2, role 2 as the anchor only;
 likelihood role 1) uses a reference written by tests/export_compact_reference.mjs --bot heidi12.
 --mode 5 (Heidi 1.5, the look-ahead: 64 worlds, PIB4) reads models/compact_sym (role 0 the small
-network, role 2 vrpo4sym_v1) and uses compact-reference-heidi15.json (--bot heidi15)."""
+network, role 2 vrpo4sym_v1) and uses compact-reference-heidi15.json (--bot heidi15).
+--mode 7 (Heidi 1.6: mode 5 plus the late-trick shortlist and the 256-world re-check) and --mode 8
+(Nelli 1.6: Nelli 1.5's C1H plus the 64-world look-ahead in tricks 10-13; nine-word contexts) read
+the same directory and use compact-reference-heidi16.json / compact-reference-nelli16.json
+(--bot heidi16 / nelli16)."""
 import argparse
 import ctypes
 import hashlib
@@ -20,7 +24,7 @@ p.add_argument('--reference',type=Path,default=Path(__file__).with_name('compact
 p.add_argument('--report',type=Path)
 p.add_argument('--require-host-limits',action='store_true')
 p.add_argument('--no-torch',action='store_true')
-p.add_argument('--mode',type=int,choices=(2,4,5),default=2,help='2 Heidi 1.1, 4 Heidi 1.2, 5 Heidi 1.5')
+p.add_argument('--mode',type=int,choices=(2,4,5,7,8),default=2,help='2 Heidi 1.1, 4 Heidi 1.2, 5 Heidi 1.5, 7 Heidi 1.6, 8 Nelli 1.6')
 a=p.parse_args()
 limits={}
 if a.require_host_limits:
@@ -31,7 +35,7 @@ if a.require_host_limits:
         p.error('host check requires at most 0.5 CPU and 512 MiB')
     limits={'cpu.max':' '.join(cpu),'memory.max':memory,
             'memory.events.before':(cgroup/'memory.events').read_text()}
-from tuppi_ai.compact import CompactController, NETWORKS, SYM_DIRECTORY, SYM_NETWORKS, model_identity
+from tuppi_ai.compact import CompactController, NETWORKS, SYM_DIRECTORY, SYM_NETWORKS, initial_context, model_identity
 from tuppi_ai.bridge import action_id, engine_action, obs_from_player_observation
 from tuppi_engine import (ExplicitDeal,apply_match_action,begin_explicit_deal,create_match,
                           match_observation_for)
@@ -41,14 +45,22 @@ from tuppi_rules.cards import card_from_index
 
 fixture=json.loads(a.reference.read_text())
 assert fixture['schema']=='tuppi.hosted.compact_reference.v1'
-bots={2:{'heidi10','heidi11'},4:{'heidi12'},5:{'heidi15'}}[a.mode]
+bots={2:{'heidi10','heidi11'},4:{'heidi12'},5:{'heidi15'},7:{'heidi16'},8:{'nelli16'}}[a.mode]
+sym=a.mode in (5,7,8);words=9 if a.mode==8 else 3
 assert all(test['bot'] in bots for test in fixture['cases']),'reference bot and --mode differ'
 controller=CompactController(mode=a.mode);rows=[];phases=set()
 assert controller.mode==a.mode
 # Every file of the three-network directory is hashed into the identity (roles 0, 1, 2 and equity);
-# mode 5 reads its own directory (models/compact_sym), never the networks of modes 2 and 4.
-identity=model_identity(SYM_DIRECTORY,SYM_NETWORKS) if a.mode==5 else model_identity()
-assert [r['file'] for r in identity['manifest']['models']]==[n[1] for n in (SYM_NETWORKS if a.mode==5 else NETWORKS)]
+# modes 5, 7 and 8 read their own directory (models/compact_sym), never the networks of modes 2 and 4.
+identity=model_identity(SYM_DIRECTORY,SYM_NETWORKS) if sym else model_identity()
+assert [r['file'] for r in identity['manifest']['models']]==[n[1] for n in (SYM_NETWORKS if sym else NETWORKS)]
+if a.mode==8:
+    # Nelli 1.6's reference starts its frozen roots (those without a 'trick': not taken from a
+    # whole deal) from the browser's configured cursors: they must be the hosted initial contexts,
+    # the ones a new hosted Nelli 1.6 seat starts from.
+    starts=[t['expected']['before'] for t in fixture['cases'] if 'trick' not in t]
+    assert starts and all(start==[initial_context(seat,8) for seat in range(4)] for start in starts),'nelli16 initial contexts'
+assert all(len(row)==words for t in fixture['cases'] for key in ('before','after') for row in t['expected'][key])
 assert identity['sha256']==controller.model_sha256
 assert [record['role'] for record in identity['manifest']['models']]==[0,1,2]
 try:
@@ -68,9 +80,9 @@ try:
             ids=[action_id(v) for v in observation.legal_actions]
             if len(ids)>1:
                 invalid=(ctypes.c_int32*len(ids))(*([ids[0]]*len(ids)))
-                before=[controller.lib.tb_context(seat,f) for f in range(3)]
+                before=[controller.lib.tb_context(seat,f) for f in range(words)]
                 assert controller.lib.tb_choose_observation(ctypes.byref(native),invalid,len(ids))==-2
-                assert before==[controller.lib.tb_context(seat,f) for f in range(3)]
+                assert before==[controller.lib.tb_context(seat,f) for f in range(words)]
             started,cpu=time.perf_counter(),time.process_time()
             action,context,values=controller.choose(observation,expected['before'][seat],test['humanSeats'])
             elapsed,used=time.perf_counter()-started,time.process_time()-cpu
@@ -88,7 +100,8 @@ try:
                 assert again==(action,context,values),test['name']+' repeat'
             phases.add(test['phase'])
             row={'name':test['name'],'phase':test['phase'],'action':action_id(action),
-                 'context':context,'wall_s':elapsed,'cpu_s':used,'max_value_error':error}
+                 'context':context,'wall_s':elapsed,'cpu_s':used,'max_value_error':error,
+                 **({'trick':test['trick'],'switched':test['switched']} if 'trick' in test else {})}
             rows.append(row);print(json.dumps(row),flush=True)
 finally:
     controller.close()
@@ -100,7 +113,7 @@ if limits:
     assert limits['memory.events.before']==limits['memory.events.after']
     limits['memory.peak']=(cgroup/'memory.peak').read_text().strip()
 peak=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-result={'passed':True,'mode':a.mode,'worlds':64 if a.mode==5 else 1024,'inference':4 if a.mode==5 else 8,'cases':rows,'phases':sorted(phases),
+result={'passed':True,'mode':a.mode,'worlds':64 if sym else 1024,'inference':4 if sym else 8,'cases':rows,'phases':sorted(phases),
         'reference_sha256':hashlib.sha256(a.reference.read_bytes()).hexdigest(),
         'models_sha256':controller.model_sha256,'models':[{'role':r['role'],'file':r['file'],'sha256':r['sha256']}
             for r in identity['manifest']['models']],'reference_bots':sorted(bots&{t['bot'] for t in fixture['cases']}),'torch_imported':False,

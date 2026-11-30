@@ -30,6 +30,15 @@ bot. The options reproduce the research harness's decisions.
 (Nelli 1.1 is C1H on it) and ``LiteAgent(model=MODEL_SYM)`` on the
 suit-symmetric network vrpo4sym_v1 (Nelli 1.5 is C1H on it); with
 ``model=None`` the agent uses ``MODEL`` exactly as before. Each network file is loaded once per process (``shared_mlp``).
+
+``look`` (``C1H_LOOK``, release candidate RC1 v2 of 2026-11-30, TuppiExplore arm
+``nelliplus_h5``): in ordinary card play at tricks 10-13 the agent first runs the
+64-world look-ahead of native ``tb_look_choose`` (every class of equivalent
+cards, play-outs and play inference by the small network ``MODEL_SYM_SMALL``,
+the agent's network ranking the cards) and plays its card when it differs from
+the network's; otherwise C1H decides as before. The look-ahead draws from a
+fourth cursor, ``look_rng``. Native controller mode 8 is the same bot (the same
+C function), for the browser. Use it with ``model=MODEL_SYM``.
 """
 from __future__ import annotations
 
@@ -50,6 +59,11 @@ MODEL_V4 = ROOT / "models" / "vrpo4_final.lite.npz"
 #: The suit-symmetric network vrpo4sym_v1 (768x4, encoder 2; Nelli 1.5 and the
 #: anchor of Heidi 1.5's look-ahead), exported by tools/export_lite_model.py.
 MODEL_SYM = ROOT / "models" / "vrpo4sym_v1.lite.npz"
+#: The small suit-symmetric network vrpo4sym_small_v1 (256x2): the look-ahead's play-outs
+#: and play-inference likelihood (Heidi 1.5's role 0; LiteOptions.look).
+MODEL_SYM_SMALL = ROOT / "models" / "vrpo4sym_small_v1.lite.npz"
+#: LiteOptions.look's worlds and maximum candidates (game slots = their product).
+LOOK_WORLDS, LOOK_CANDIDATES = 64, 4
 EQUITY = ROOT / "models" / "equity_incumbent.json"
 _shared: dict[Path, native.Mlp] = {}
 _equity: np.ndarray | None = None
@@ -72,6 +86,8 @@ class LiteOptions:
     human_aware: bool = False
     human_t: float = 4.0
     human_eps: float = 0.8
+    #: RC1 v2: the endgame look-ahead (tricks 10-13) before the network and the net.
+    look: bool = False
 
 
 #: The research candidate C1: the safety net with play inference (robust against the
@@ -81,6 +97,8 @@ C1 = LiteOptions(net=True)
 C1H = LiteOptions(net=True, human_aware=True)
 #: D1: C1 plus sooli at 2 of 8. The sooli part lost against the search bot; kept for reference.
 D1 = LiteOptions(net=True, sooli_need=2)
+#: RC1 v2 (with model=MODEL_SYM): C1H plus the endgame look-ahead (native mode 8).
+C1H_LOOK = LiteOptions(net=True, human_aware=True, look=True)
 
 _P = C.POINTER
 native.lib.tc_lite_net_applies.argtypes = [_P(native.TcObs), C.c_int, C.c_int]
@@ -89,6 +107,9 @@ native.lib.tc_lite_net.argtypes = [C.c_void_p, C.c_void_p, _P(native.TcObs), C.c
 native.lib.tc_lite_net_h.argtypes = [C.c_void_p, C.c_void_p, _P(native.TcObs), C.c_int, C.c_int, C.c_int,
                                      C.c_int, C.c_double, C.c_double, _P(C.c_uint64), _P(C.c_uint64)]
 native.lib.tc_sooli_offer_need.argtypes = [_P(native.TcObs), _P(C.c_uint64), C.c_int]
+if hasattr(native.lib, "tb_look_choose"):  # LiteOptions.look needs a library with it
+    native.lib.tb_look_choose.argtypes = [C.c_void_p, C.c_void_p, C.c_void_p, _P(native.TcObs), _P(C.c_int32),
+                                          C.c_int, _P(C.c_uint64)]
 
 
 def shared_equity() -> np.ndarray:
@@ -126,6 +147,52 @@ def initial_net_cursors(seat: int) -> tuple[int, int]:
     return 0x5AFE0000 + seat, 0xBE11EF00 + seat
 
 
+def initial_look_cursor(seat: int) -> int:
+    """The look-ahead's cursor at the start (the compact controller's initial search cursor)."""
+    return (2 * seat) * 2654435761 + 1
+
+
+class _Look:
+    """The process's look-ahead scratch: the small network and one native environment
+    (4 x 64 game slots), configured as native mode 8's. Decisions take the lock."""
+
+    def __init__(self):
+        import threading
+        self.small = shared_mlp(MODEL_SYM_SMALL)
+        self.env = native.Env(LOOK_CANDIDATES * LOOK_WORLDS, 1, shared_equity(), single_deal=True,
+                              encoder=self.small.encoder)
+        self.env.set_exact_speed(True)
+        self.env.set_sooli(0, False, True, 0.0)
+        native.set_belief(self.env, self.small, mult=4, temperature=2.0, eps=0.5, all_seats=True)
+        self.lock = threading.Lock()
+
+    def choose(self, mlp: native.Mlp, obs: native.TcObs, ids, people_mask: int, rng: C.c_uint64) -> int:
+        actions = (C.c_int32 * len(ids))(*ids)
+        with self.lock:
+            native.set_belief_humans(self.env, [s for s in range(4) if people_mask >> s & 1 and s != obs.seat])
+            action = native.lib.tb_look_choose(self.env._h, self.small._h, mlp._h, C.byref(obs), actions,
+                                               len(ids), C.byref(rng))
+        if action not in ids:
+            raise RuntimeError(f"look-ahead failed ({action})")
+        return action
+
+
+_look: _Look | None = None
+
+
+def shared_look() -> _Look:
+    """One look-ahead scratch per process (built on first use)."""
+    global _look
+    if _look is None:
+        _look = _Look()
+    return _look
+
+
+def look_applies(obs: native.TcObs) -> bool:
+    """Ordinary card play at tricks 10-13 (LiteOptions.look's window)."""
+    return obs.phase == native.PH_PLAY and obs.soolaaja < 0 and 9 <= obs.n_played // 4 < 13
+
+
 class LiteAgent:
     handles_sooli = True
 
@@ -142,8 +209,11 @@ class LiteAgent:
         self.options = options or LiteOptions()
         gate, belief = initial_net_cursors(seat) if net_rng is None else net_rng
         self.gate_rng, self.belief_rng = C.c_uint64(gate), C.c_uint64(belief)
+        self.look_rng = C.c_uint64(initial_look_cursor(seat))
         if self.options.net:
             self._equity = shared_equity()
+        if self.options.look:
+            self._look = shared_look()
         self.human_mask = 0  # seats played by people (bit s = seat s); set by the host
 
     def set_human_seats(self, seats) -> None:
@@ -178,6 +248,10 @@ class LiteAgent:
             return legal[ids.index(native.sooli_policy(obs, self.rng))]
         action = self.greedy_action(obs, ids)
         o = self.options
+        if o.look and look_applies(obs):
+            look = self._look.choose(self.mlp, obs, ids, self.human_mask if o.human_aware else 0, self.look_rng)
+            if look != action:
+                return legal[ids.index(look)]
         if o.net and native.lib.tc_lite_net_applies(C.byref(obs), o.tricks, o.rami_tricks):
             if o.human_aware and self.human_mask:
                 action = native.lib.tc_lite_net_h(self.mlp._h, self._equity.ctypes.data, C.byref(obs), action,

@@ -31,24 +31,31 @@ export const heidiSearchBots = ['heidi10', 'heidi11', 'heidi12'];
 const heidiSearch = bot => heidiSearchBots.includes(bot);
 // The look-ahead bots: 64 worlds, PIB4 (tb_configure_inference accepts only 4), lanes
 // as the search bots, no anchor-bid option.
-export const lookaheadBots = ['heidi15'];
+// Heidi 1.6 (heidi16) is controller mode 7: Heidi 1.5 plus a complete late-trick
+// shortlist (tricks 10-13) and a 256-world re-check (tricks 5-13). Nelli 1.6 (nelli16)
+// is mode 8: Nelli 1.5's lite C1H bot plus the 64-world endgame look-ahead in tricks
+// 10-13, played out by the small network vrpo4sym_small_v1 (role 0). Both load the sym
+// records of roles 0 and 2, run at 64 worlds and PIB4, and use the worker lanes.
+export const lookaheadBots = ['heidi15', 'heidi16', 'nelli16'];
 const lookahead = bot => lookaheadBots.includes(bot);
 const inferenceBot = bot => heidiSearch(bot) || lookahead(bot);
 // The lite bots' saves carry their network cursors (seven context words).
-export const liteNetBots = ['heidi05', 'nelli11', 'nelli15'];
+export const liteNetBots = ['heidi05', 'nelli11', 'nelli15', 'nelli16'];
+// Nelli 1.6's saves also carry the look-ahead cursor (nine context words).
+const contextWords = bot => bot === 'nelli16' ? 9 : liteNetBots.includes(bot) ? 7 : 3;
 // Controller mode (tb_configure_bot) and the model roles each bot loads: 0 rollouts,
 // 1 VRPO3 (anchor and likelihood of the older bots, likelihood of Heidi 1.2), 2 the new
 // network. Legacy keeps tb_configure's mode 0.
 export const runtimeBotModes = {legacy: 0, heidi05: 1, heidi10: 2, heidi11: 2, nelli11: 3, heidi12: 4, dan11: 0,
-  nelli15: 3, heidi15: 5};
-const modeRoles = {3: [0, 2], 4: [0, 1, 2], 5: [0, 2]};
+  nelli15: 3, heidi15: 5, heidi16: 7, nelli16: 8};
+const modeRoles = {3: [0, 2], 4: [0, 1, 2], 5: [0, 2], 7: [0, 2], 8: [0, 2]};
 export const runtimeBotRoles = bot => bot === 'dan11' ? [0, 1, 2] : modeRoles[runtimeBotModes[bot]] ?? [0, 1];
 // The native controller has one table of networks per runtime and does not know
 // which file is in which role, so every bot names the record of each role it reads:
 // models.json's records without a "set" are the VRPO1/VRPO3/VRPO4 networks of the
-// older bots, those with "set": "sym" the networks of Heidi 1.5 (roles 0 and 2) and
-// Nelli 1.5 (role 2). A runtime is created for one bot and never changes it.
-const botSets = {heidi15: {0: 'sym', 2: 'sym'}, nelli15: {2: 'sym'}};
+// older bots, those with "set": "sym" the networks of Heidi 1.5/1.6 and Nelli 1.6 (roles
+// 0 and 2) and Nelli 1.5 (role 2). A runtime is created for one bot and never changes it.
+const botSets = {heidi15: {0: 'sym', 2: 'sym'}, nelli15: {2: 'sym'}, heidi16: {0: 'sym', 2: 'sym'}, nelli16: {0: 'sym', 2: 'sym'}};
 export const runtimeBotRecords = (manifest, bot) => runtimeBotRoles(bot).map(role =>
   manifest.models.filter(record => record.role === role && (record.set ?? null) === (botSets[bot]?.[role] ?? null)));
 export const runtimeBotWorlds = bot => bot === 'dan11' || lookahead(bot) ? [64] : [128, 1024];
@@ -66,7 +73,7 @@ export class Runtime {
       backend = 'auto', lanes = inferenceLanes(), read = readAsset, progress = () => {},
       bids = 0, singleInference = null} = {}) {
     if (!Object.hasOwn(runtimeBotModes, bot) || !runtimeBotWorlds(bot).includes(worlds)) throw new Error('Bottiasetus ei ole tuettu.');
-    if (lookahead(bot)) inference = 4;  // the only budget of mode 5 (saves record it)
+    if (lookahead(bot)) inference = 4;  // the only budget of modes 5, 7 and 8 (saves record it)
     if (
         !Array.isArray(humanSeats) || humanSeats.some(seat => !Number.isInteger(seat) || seat < 0 || seat > 3) ||
         (inferenceBot(bot) && ![4, 8].includes(inference)) || !['auto', 'single', 'threads'].includes(backend) ||
@@ -272,7 +279,7 @@ export class Runtime {
 
   context() { if (this.bot === 'dan11') return this.danContexts.map(row => [...row]);
     return Array.from({length: 4}, (_, seat) =>
-    Array.from({length: liteNetBots.includes(this.bot) ? 7 : 3}, (_, field) => this.m._tb_context(seat, field) >>> 0)); }
+    Array.from({length: contextWords(this.bot)}, (_, field) => this.m._tb_context(seat, field) >>> 0)); }
   restoreContext(context) {
     if (this.bot === 'dan11') {
       if (!Array.isArray(context) || context.length !== 4 || context.some(row => !Array.isArray(row) || row.length !== 8 ||
@@ -285,13 +292,14 @@ export class Runtime {
       this.danContexts = context.map(row => [...row]); this.danPending = null;
       return;
     }
-    const lite = liteNetBots.includes(this.bot);
+    const lite = liteNetBots.includes(this.bot), words = contextWords(this.bot);
     if (!Array.isArray(context) || context.length !== 4 || context.some(row =>
-      !Array.isArray(row) || row.length !== (lite ? 7 : 3) || row.some(v => !Number.isInteger(v) || v < 0 || v > 0xffffffff)))
+      !Array.isArray(row) || row.length !== words || row.some(v => !Number.isInteger(v) || v < 0 || v > 0xffffffff)))
       throw new Error('Botin tallennustila on virheellinen.');
     context.forEach((row, seat) => {
       if (this.m._tb_restore_context(seat, ...row.slice(0, 3)) !== 0 ||
-          (lite && this.m._tb_restore_net_context(seat, ...row.slice(3)) !== 0))
+          (lite && this.m._tb_restore_net_context(seat, ...row.slice(3, 7)) !== 0) ||
+          (words === 9 && this.m._tb_restore_look_context(seat, ...row.slice(7, 9)) !== 0))
         throw new Error('Botin tallennustila ei ole tuettu.');
     });
   }

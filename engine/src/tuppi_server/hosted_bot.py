@@ -32,6 +32,15 @@ decision names its mode (CompactController.choose(..., mode=)); a controller
 serves the modes of its directory, so the worker replaces its controller when a
 decision needs the other directory (modes 2/4 or 5). TUPPI_HOSTED_HEIDI10=1
 enables the search profiles (docs/HEIDI12_SERVER.md, docs/HEIDI15_SERVER.md).
+``mode=7`` is Heidi 1.6 (RC2c: mode 5 plus a complete late-trick shortlist and a
+256-world re-check, models/compact_sym), served by the same worker and slot.
+
+``HostedLiteAgent(seat, options="c1h_look", model="sym")`` is Nelli 1.6 (RC1 v2:
+Nelli 1.5's C1H bot plus the 64-world endgame look-ahead in tricks 10-13,
+tuppi_ai.lite.C1H_LOOK), in this process like every lite bot, with the
+process-wide showing fix off as for hosted Nelli 1.5 (owner, 30 November 2026;
+the browser's controller mode 8 has it on). Its checkpoint (lite.v3) adds the
+look-ahead cursor (docs/HEIDI16_SERVER.md).
 """
 from __future__ import annotations
 
@@ -51,6 +60,9 @@ import time
 
 LEVELS = ("lite", "full")
 LITE_OPTIONS = ("off", "c1", "c1h", "d1")
+#: Options a room's profile may choose besides LITE_OPTIONS (not a server-wide
+#: setting): "c1h_look" is Nelli 1.6 (tuppi_ai.lite.C1H_LOOK, model "sym" only).
+ROOM_LITE_OPTIONS = LITE_OPTIONS + ("c1h_look",)
 #: Lite networks: "v3" is tuppi_ai.lite.MODEL (VRPO3), "v4" tuppi_ai.lite.MODEL_V4.
 LITE_MODELS = ("v3", "v4", "sym")
 #: Compact controller mode -> (checkpoint schema, display name). Mode 2 is
@@ -58,9 +70,12 @@ LITE_MODELS = ("v3", "v4", "sym")
 #: network as anchor only), mode 5 Heidi 1.5 (the look-ahead, models/compact_sym).
 HEIDI_MODES = {2: ("tuppi.hosted.controller.heidi10.v1", "Heidi 1.1"),
                4: ("tuppi.hosted.controller.heidi12.v1", "Heidi 1.2"),
-               5: ("tuppi.hosted.controller.heidi15.v1", "Heidi 1.5")}
+               5: ("tuppi.hosted.controller.heidi15.v1", "Heidi 1.5"),
+               7: ("tuppi.hosted.controller.heidi16.v1", "Heidi 1.6")}
 #: The (worlds, play-inference candidates) each mode's checkpoint records.
-HEIDI_BUDGETS = {2: (1024, 8), 4: (1024, 8), 5: (64, 4)}
+HEIDI_BUDGETS = {2: (1024, 8), 4: (1024, 8), 5: (64, 4), 7: (64, 4)}
+#: The compact controller modes of models/compact_sym (Heidi 1.5 and 1.6).
+SYM_SEARCH_MODES = (5, 7)
 _pool: ProcessPoolExecutor | None = None
 _pool_lock = threading.Lock()
 _agents = None
@@ -185,8 +200,9 @@ def heidi15_identity() -> str:
 
 
 def search_identity(mode: int) -> str:
-    """The compact manifest a search mode's checkpoints name."""
-    return heidi15_identity() if mode == 5 else heidi_identity()
+    """The compact manifest a search mode's checkpoints name: models/compact_sym
+    for modes 5 and 7 (Heidi 1.5/1.6), models/compact otherwise."""
+    return heidi15_identity() if mode in SYM_SEARCH_MODES else heidi_identity()
 
 
 @lru_cache(maxsize=1)
@@ -208,13 +224,13 @@ def heidi11_previous_identity() -> str:
 
 
 def _initialise_heidi() -> None:
-    """Start with Heidi 1.5's controller, the one new rooms use."""
-    _heidi_controller_for(5)
+    """Start with Heidi 1.6's controller (models/compact_sym), the one new rooms use."""
+    _heidi_controller_for(7)
 
 
 def _heidi_controller_for(mode: int):
     """This worker's controller for ``mode``. The native controller is one per
-    process, so a mode of the other directory (2/4 or 5) closes the current
+    process, so a mode of the other directory (2/4 or 5/7) closes the current
     controller and loads that directory's networks."""
     global _heidi_controller
     current = _heidi_controller
@@ -259,7 +275,7 @@ def _stop_heidi_pool(expected=None) -> None:
 def _warm_heidi() -> str:
     if 'torch' in sys.modules:
         raise RuntimeError('compact Heidi worker must not import PyTorch')
-    return _heidi_controller_for(5).model_sha256
+    return _heidi_controller_for(7).model_sha256
 
 
 def _heidi_decision(observation, context, people, mode=2):
@@ -322,7 +338,8 @@ def lite_options() -> str:
 
 def hosted_agents(seats, *, options: str | None = None, model: str = "v3") -> dict:
     if options is not None:
-        if level() != "lite" or options not in LITE_OPTIONS or model not in LITE_MODELS:
+        if (level() != "lite" or options not in ROOM_LITE_OPTIONS or model not in LITE_MODELS
+                or (options == "c1h_look" and model != "sym")):
             raise ValueError("unsupported hosted bot option")
         return {seat: HostedLiteAgent(seat, options=options, model=model) for seat in seats}
     if model != "v3":
@@ -333,10 +350,11 @@ def hosted_agents(seats, *, options: str | None = None, model: str = "v3") -> di
 
 def warm() -> None:
     if level() == "lite":
-        from tuppi_ai.lite import MODEL_SYM, MODEL_V4, shared_mlp
+        from tuppi_ai.lite import MODEL_SYM, MODEL_V4, shared_look, shared_mlp
         shared_mlp()
         shared_mlp(MODEL_V4)  # Nelli 1.1: a missing or damaged network fails at startup
-        shared_mlp(MODEL_SYM)  # Nelli 1.5
+        shared_mlp(MODEL_SYM)  # Nelli 1.5 and 1.6
+        shared_look()  # Nelli 1.6's look-ahead: the small network vrpo4sym_small_v1 and its environment
         if heidi_enabled():
             heidi_identity()  # Heidi 1.1/1.2 rooms: a damaged models/compact manifest fails at startup
             if heidi_pool().submit(_warm_heidi).result(timeout=90) != heidi15_identity():
@@ -415,11 +433,12 @@ class HostedHeidiAgent:
     """The budget (worlds, PIB) is part of the saved profile; a missing worker is
     never a lite fallback.
 
-    ``mode`` 2 is Heidi 1.1, 4 Heidi 1.2 (W1024, PIB8), 5 Heidi 1.5 (64 worlds,
-    PIB4); the room's profile key chooses it and each mode has its own
-    checkpoint schema, so a saved table never changes bot.
+    ``mode`` 2 is Heidi 1.1, 4 Heidi 1.2 (W1024, PIB8), 5 Heidi 1.5 and 7 Heidi
+    1.6 (64 worlds, PIB4); the room's profile key chooses it and each mode has
+    its own checkpoint schema, so a saved table never changes bot.
     """
     handles_sooli = True
+    context_words = 3
 
     def __init__(self, seat: int, *, mode: int = 2) -> None:
         if type(mode) is not int or mode not in HEIDI_MODES:
@@ -442,21 +461,31 @@ class HostedHeidiAgent:
     def choose_action(self, observation):
         if observation.observing_seat != self.seat:
             raise ValueError("bot observation seat mismatch")
-        worker = heidi_pool()
-        # Mode 2 sends the same request as before (the worker's default is 2).
-        request = (observation, self.context, self.people) + ((self.mode,) if self.mode != 2 else ())
+        worker = self._pool()
         try:
-            action, context, stats = worker.submit(_heidi_decision, *request).result(timeout=90)
+            action, context, stats = self._submit(worker, observation).result(timeout=self._timeout)
         except (TimeoutError, BrokenProcessPool):
-            _stop_heidi_pool(worker)
+            self._stop(worker)
             raise
         if action not in observation.legal_actions:
             raise RuntimeError("hosted Heidi returned an illegal action")
         self.context, self.last_stats = context, stats
         return action
 
+    _timeout = 90
+    _pool = staticmethod(lambda: heidi_pool())
+    _stop = staticmethod(lambda worker: _stop_heidi_pool(worker))
+
+    def _submit(self, worker, observation):
+        # Mode 2 sends the same request as before (the worker's default is 2).
+        request = (observation, self.context, self.people) + ((self.mode,) if self.mode != 2 else ())
+        return worker.submit(_heidi_decision, *request)
+
+    def _budget(self):
+        return HEIDI_BUDGETS[self.mode]
+
     def checkpoint(self):
-        worlds, inference = HEIDI_BUDGETS[self.mode]
+        worlds, inference = self._budget()
         return {"schema": self.schema, "worlds": worlds,
                 "inference": inference, "models": search_identity(self.mode), "context": list(self.context)}
 
@@ -468,13 +497,13 @@ class HostedHeidiAgent:
         return self.mode == 2 and isinstance(models, str) and models == heidi11_previous_identity()
 
     def restore(self, record) -> None:
-        worlds, inference = HEIDI_BUDGETS[self.mode]
+        worlds, inference = self._budget()
         if (type(record) is not dict or set(record) != {"schema", "worlds", "inference", "models", "context"}
                 or record["schema"] != self.schema
                 or type(record["worlds"]) is not int or record["worlds"] != worlds
                 or type(record["inference"]) is not int or record["inference"] != inference
                 or not self._known_models(record["models"]) or type(record["context"]) is not list
-                or len(record["context"]) != 3
+                or len(record["context"]) != self.context_words
                 or any(type(v) is not int or not 0 <= v <= 0xffffffff for v in record["context"])
                 or record["context"][2] > 2):
             raise ValueError("invalid hosted Heidi checkpoint")
@@ -513,17 +542,23 @@ class HostedLiteAgent:
     """``model`` "v3" (the default) is the VRPO3 lite bot as before; "v4" the
     VRPO4 base network (tuppi_ai.lite.MODEL_V4, Nelli 1.1); "sym" the
     suit-symmetric network (tuppi_ai.lite.MODEL_SYM, Nelli 1.5). Checkpoints do
-    not name the network (the room's profile key does), so all restore alike."""
+    not name the network (the room's profile key does), so all restore alike.
+    ``options="c1h_look"`` (model "sym" only) is Nelli 1.6 (tuppi_ai.lite.C1H_LOOK):
+    its checkpoint is lite.v3, lite.v2's fields plus the look-ahead cursor, and only
+    a lite.v3 record of those options restores it (nor does lite.v3 restore any other
+    lite bot)."""
     handles_sooli = True
 
     def __init__(self, seat: int, *, options: str | None = None, model: str = "v3") -> None:
-        from tuppi_ai.lite import C1, C1H, D1, LiteAgent
+        from tuppi_ai.lite import C1, C1H, C1H_LOOK, D1, LiteAgent
         if model not in LITE_MODELS:
             raise ValueError("unsupported hosted lite model")
+        if options == "c1h_look" and model != "sym":
+            raise ValueError("Nelli 1.6's look-ahead needs the sym network")
         self.seat = seat
         self.model = model
         self.options = lite_options() if options is None else options
-        chosen = {"off": None, "c1": C1, "c1h": C1H, "d1": D1}[self.options]
+        chosen = {"off": None, "c1": C1, "c1h": C1H, "d1": D1, "c1h_look": C1H_LOOK}[self.options]
         if model == "v3":
             self._agent = LiteAgent(seat, options=chosen)
         elif model == "v4":
@@ -558,6 +593,10 @@ class HostedLiteAgent:
     def checkpoint(self):
         if self.options == "off":
             return {"schema": "tuppi.hosted.controller.lite.v1", "rng": self.rng_state}
+        if self.options == "c1h_look":
+            return {"schema": "tuppi.hosted.controller.lite.v3", "options": self.options, "rng": self.rng_state,
+                    "gate_rng": self._agent.gate_rng.value, "belief_rng": self._agent.belief_rng.value,
+                    "look_rng": self._agent.look_rng.value}
         return {"schema": "tuppi.hosted.controller.lite.v2", "options": self.options, "rng": self.rng_state,
                 "gate_rng": self._agent.gate_rng.value, "belief_rng": self._agent.belief_rng.value}
 
@@ -566,11 +605,18 @@ class HostedLiteAgent:
         cursor = lambda v: type(v) is int and 0 <= v < 2**64
         v1 = type(record) is dict and record.get("schema") == "tuppi.hosted.controller.lite.v1"
         v2 = type(record) is dict and record.get("schema") == "tuppi.hosted.controller.lite.v2"
-        if not ((v1 and set(record) == {"schema", "rng"} and cursor(record["rng"]))
-                or (v2 and set(record) == {"schema", "options", "rng", "gate_rng", "belief_rng"}
+        v3 = type(record) is dict and record.get("schema") == "tuppi.hosted.controller.lite.v3"
+        look = self.options == "c1h_look"
+        if not ((v1 and not look and set(record) == {"schema", "rng"} and cursor(record["rng"]))
+                or (v2 and not look and set(record) == {"schema", "options", "rng", "gate_rng", "belief_rng"}
                     and record["options"] in LITE_OPTIONS and all(cursor(record[k]) for k in ("rng", "gate_rng",
-                                                                                                "belief_rng")))):
+                                                                                                "belief_rng")))
+                or (v3 and look and set(record) == {"schema", "options", "rng", "gate_rng", "belief_rng", "look_rng"}
+                    and record["options"] == "c1h_look"
+                    and all(cursor(record[k]) for k in ("rng", "gate_rng", "belief_rng", "look_rng")))):
             raise ValueError("invalid hosted controller checkpoint")
         self.rng_state = record["rng"]
-        if v2:
+        if v2 or v3:
             self._agent.gate_rng.value, self._agent.belief_rng.value = record["gate_rng"], record["belief_rng"]
+        if v3:
+            self._agent.look_rng.value = record["look_rng"]

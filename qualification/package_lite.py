@@ -14,8 +14,9 @@ manifest = json.loads((ai / 'models/hosted-models.json').read_text())
 model = 'vrpo3_final.lite.npz'
 # Nelli 1.1 (tuppi_ai_lite_c1h_v2) plays the new base network's lite file; the server's
 # lite manifest must list and verify it (tuppi_server.hosted._verified_model_manifest); so does
-# Nelli 1.5 (tuppi_ai_lite_c1h_v3) with the suit-symmetric network's lite file.
-models = (model, 'vrpo4_final.lite.npz', 'vrpo4sym_v1.lite.npz')
+# Nelli 1.5 (tuppi_ai_lite_c1h_v3) with the suit-symmetric network's lite file, and Nelli 1.6
+# (tuppi_ai_nelli16_sym64_v1) also with its look-ahead's small network.
+models = (model, 'vrpo4_final.lite.npz', 'vrpo4sym_v1.lite.npz', 'vrpo4sym_small_v1.lite.npz')
 for name in models:
     assert hashlib.sha256((ai / 'models' / name).read_bytes()).hexdigest() == manifest[name], name
 out.mkdir(exist_ok=False)

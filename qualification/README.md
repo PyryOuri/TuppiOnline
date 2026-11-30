@@ -14,3 +14,5 @@
 - `dan-reference.json`, `qualify_dan.py`: Dan 1.1 fixed NOLO roots (hosted worker, accepted-action checkpoints and restore), run in the final image.
 - `nelli15-reference.json`: Nelli 1.5 (lite C1H on vrpo4sym_v1), checked by `qualify_heidi.py` in the final image.
 - `compact-reference-heidi15.json`: Heidi 1.5 (compact controller mode 5, models/compact_sym, 64 worlds, PIB4) roots from the browser WASM, checked by `qualify_compact.py --mode 5` in the final image.
+- `compact-reference-heidi16.json`: Heidi 1.6 (compact controller mode 7, models/compact_sym, 64 worlds, PIB4) roots from the browser WASM, checked by `qualify_compact.py --mode 7` in the final image.
+- `compact-reference-nelli16.json`: Nelli 1.6 (compact controller mode 8, models/compact_sym, nine context words) roots from the browser WASM, checked by `qualify_compact.py --mode 8` in the final image.

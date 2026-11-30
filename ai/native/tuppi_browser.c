@@ -51,32 +51,48 @@ static int last_ids[TC_NUM_ACTIONS_V2], last_count;
 static int bot_mode, human_mask;
 /* Mode 3 is mode 1 on role 2 (Nelli 1.1); mode 4 is mode 2 with role 2 as
  * the anchor only (Heidi 1.2). */
-static int lite_mode(int mode) { return mode == 1 || mode == 3; }
+static int lite_mode(int mode) { return mode == 1 || mode == 3 || mode == 8; }
 static int pib_mode(int mode) { return mode == 2 || mode == 4; }
 /* Modes 5 and 6: the tested look-ahead around the anchor (role 2); role 0
  * plays the play-outs to the end of the deal (no solver tail) and scores the
  * worlds' play inference. 5: 64 worlds, 2 standard errors in every phase;
  * 6: 16 worlds, 2, 2, 1, 0 standard errors for bids, tricks 1-4, 5-9, 10-13. */
-static int sym_mode(int mode) { return mode == 5 || mode == 6; }
+/* Mode 7 (RC2c) is mode 5 plus two extra searches in card play (choose_rc2c);
+ * mode 8 (RC1 v2) is mode 3's lite C1H bot plus the endgame look-ahead of
+ * tb_look_choose in tricks 10-13. Both read role 0 (the small network: play-outs
+ * and play inference) and role 2 (vrpo4sym_v1). */
+static int sym_mode(int mode) { return mode == 5 || mode == 6 || mode == 7; }
 static int sym_worlds(int mode) { return mode == 6 ? 16 : 64; }
+/* The searches' environment as in modes 5 and 6 (play inference on role 0, sooli
+ * by the heuristics). */
+static int sym_env(int mode) { return sym_mode(mode) || mode == 8; }
+/* Game slots per seat a mode's largest search needs (4 candidates). */
+static int sym_slots(int mode) { return mode == 7 ? 4 * 256 : sym_env(mode) ? 4 * sym_worlds(mode) : 0; }
 /* Play inference reads the other seats' moves (people's loosely). */
-static int infer_mode(int mode) { return pib_mode(mode) || sym_mode(mode); }
+static int infer_mode(int mode) { return pib_mode(mode) || sym_env(mode); }
 /* The anchor: the keep rule's network for bids and play, the anchor-only bid
  * and the lite policy. Role 2 in modes 3 and 4, role 1 otherwise. */
 static TcMlp *anchor_for(int mode) { return models[mode >= 3 ? 2 : 1]; }
 /* The likelihood model: play inference (modes 2 and 4) and the safety net's
  * belief (modes 1 and 3, the lite policy's own network). Role 2 in mode 3
  * only; Heidi 1.2 keeps role 1 here. Rollouts always use models[0]. */
-static TcMlp *likelihood_for(int mode) { return models[sym_mode(mode) ? 0 : mode == 3 ? 2 : 1]; }
+static TcMlp *likelihood_for(int mode) { return models[sym_env(mode) ? 0 : mode == 3 ? 2 : 1]; }
+/* The lite safety net's belief: the likelihood model, except role 2 in mode 8
+ * (as mode 3; its environment's play inference is role 0). */
+static TcMlp *net_model_for(int mode) { return mode == 8 ? models[2] : likelihood_for(mode); }
 static TcMlp *anchor_model(void) { return anchor_for(bot_mode); }
 static TcMlp *likelihood_model(void) { return likelihood_for(bot_mode); }
 /* Every network a mode reads is loaded (role 0 is required by tb_configure). */
 static int mode_ready(int mode) {
-  return models[0] && anchor_for(mode) && likelihood_for(mode) && (!sym_mode(mode) || 26 * worlds >= 4 * sym_worlds(mode));
+  return models[0] && anchor_for(mode) && likelihood_for(mode) && net_model_for(mode) && 26 * worlds >= sym_slots(mode);
 }
 /* 0: searched bids (the default); 1: the anchor's bid in the show phase. */
 static int bid_mode;
 static uint64_t gate_rngs[4], belief_rngs[4];
+/* Mode 8's look-ahead cursor (context words 7 and 8), separate from the lite
+ * bot's sooli and safety-net cursors; it starts as tb_configure's search cursor. */
+static uint64_t look_rngs[4];
+static uint64_t look_initial(int seat) { return (uint64_t)(2 * seat) * 2654435761ULL + 1; }
 static double match_equity[50];
 /* Dan is an additive explicit entry point; modes 0-4 and their context
  * formats remain unchanged. The caller owns proposal/commit of Dan state. */
@@ -126,6 +142,7 @@ int tb_configure(int n_worlds, const double *equity) {
     tc_env_set_team_rollout(envs[s], NULL);
     tc_env_set_exact_speed(envs[s], 1);
     rngs[s] = (uint64_t)(2 * s) * 2654435761ULL + 1;
+    look_rngs[s] = look_initial(s);
     sooli_modes[s] = 0;
   }
   last_count = 0;
@@ -137,9 +154,12 @@ int tb_configure(int n_worlds, const double *equity) {
  * role 2 as the anchor only; likelihood role 1); 5 and 6: the look-ahead of
  * choose_sym (anchor role 2, play-outs and likelihood role 0). Modes 0-2 need
  * role 1, mode 3 role 2, mode 4 roles 1 and 2, modes 5 and 6 roles 0 and 2
- * and tb_configure worlds of at least 10 (64 for mode 5: 26 * worlds slots). */
+ * and tb_configure worlds of at least 10 (64 for mode 5: 26 * worlds slots).
+ * 7: RC2c (Heidi, mode 5 plus choose_rc2c's searches; roles 0 and 2, worlds of
+ * at least 40 for 256-world searches); 8: RC1 v2 (Nelli, mode 3 plus
+ * tb_look_choose in tricks 10-13; roles 0 and 2, worlds of at least 10). */
 int tb_configure_bot(int mode, int people) {
-  if (mode < 0 || mode > 6 || people < 0 || people > 15 || !envs[0] || !mode_ready(mode)) return -1;
+  if (mode < 0 || mode > 8 || people < 0 || people > 15 || !envs[0] || !mode_ready(mode)) return -1;
   bot_mode = mode; human_mask = people; bid_mode = 0;
   const int pib = infer_mode(mode);
   for (int s = 0; s < 4; ++s) {
@@ -149,6 +169,7 @@ int tb_configure_bot(int mode, int people) {
      * seat's persistent sooli mode in modes 0-4, so unchanged for them). */
     set_sooli(s, sooli_modes[s]);
     if (lite_mode(mode)) rngs[s] = UINT64_C(0x9E3779B97F4A7C15) * (s + 1);
+    look_rngs[s] = look_initial(s);
     gate_rngs[s] = UINT64_C(0x5AFE0000) + s;
     belief_rngs[s] = UINT64_C(0xBE11EF00) + s;
   }
@@ -160,7 +181,7 @@ int tb_configure_bot(int mode, int people) {
  * threaded build keeps lanes - 1 workers for scoring and rollouts until
  * tb_dispose; the single build has none. */
 int tb_configure_inference(int mult, int lanes) {
-  if (!infer_mode(bot_mode) || (mult != 4 && mult != 8) || (sym_mode(bot_mode) && mult != 4) ||
+  if (!infer_mode(bot_mode) || (mult != 4 && mult != 8) || (sym_env(bot_mode) && mult != 4) ||
       lanes < 1 || lanes > 4) return -1;
   tc_set_belief_lanes(lanes);
   tc_parallel_start(lanes);
@@ -313,7 +334,7 @@ int tb_bids(int32_t *cards, int32_t *seats, int32_t *contracts) {
 static void set_sooli(int seat, int mode) {
   /* Modes 5 and 6 never search a sooli decision: their play-outs draw worlds
    * without a sooli belief and play sooli tricks by the heuristics. */
-  if (sym_mode(bot_mode)) tc_env_set_sooli(envs[seat], 0, 0, 1, 0);
+  if (sym_env(bot_mode)) tc_env_set_sooli(envs[seat], 0, 0, 1, 0);
   else tc_env_set_sooli(envs[seat], mode ? 17 : 0, 0, mode == 1, mode ? 0.3 : 0);
   sooli_modes[seat] = mode;
 }
@@ -328,12 +349,20 @@ uint32_t tb_context(int seat, int field) {
     case 4: return (uint32_t)(gate_rngs[seat] >> 32);
     case 5: return (uint32_t)belief_rngs[seat];
     case 6: return (uint32_t)(belief_rngs[seat] >> 32);
+    case 7: return (uint32_t)look_rngs[seat];
+    case 8: return (uint32_t)(look_rngs[seat] >> 32);
     default: return 0;
   }
 }
 int tb_restore_context(int seat, uint32_t lo, uint32_t hi, int mode) {
   if (seat < 0 || seat > 3 || !envs[seat] || mode < 0 || mode > 2) return -1;
   rngs[seat] = (uint64_t)lo | ((uint64_t)hi << 32); set_sooli(seat, mode); return 0;
+}
+/* Mode 8 only: the look-ahead cursor (context words 7 and 8). */
+int tb_restore_look_context(int seat, uint32_t lo, uint32_t hi) {
+  if (seat < 0 || seat > 3 || bot_mode != 8) return -1;
+  look_rngs[seat] = (uint64_t)lo | ((uint64_t)hi << 32);
+  return 0;
 }
 int tb_restore_net_context(int seat, uint32_t glo, uint32_t ghi, uint32_t blo, uint32_t bhi) {
   if (seat < 0 || seat > 3 || !lite_mode(bot_mode)) return -1;
@@ -404,6 +433,11 @@ static int adaptive(int seat, const TcObs *obs, const int *ids, int k, double *v
 enum { SYM_TOP = 4 };
 static double sym_gain[SYM_TOP], sym_se[SYM_TOP];
 static int sym_count;
+/* The last card-play or bid decision's anchor logits and shortlist (also when
+ * nothing was searched), for choose_rc2c. */
+static float sym_logits[TC_NUM_ACTIONS];
+static int32_t sym_cand[SYM_TOP];
+static int sym_ncand;
 
 static int sym_phase(const TcObs *obs) {
   if (obs->phase == TC_PH_SHOW) return 0;
@@ -432,6 +466,8 @@ static int choose_sym(int seat, const TcObs *obs, const int *ids, int k) {
     if (best < 0 || !(p[best] >= 0.01)) break;
     used[best] = 1; cand[n++] = ids[best];
   }
+  memcpy(sym_logits, q, sizeof sym_logits);
+  memcpy(sym_cand, cand, sizeof(int32_t) * n); sym_ncand = n;
   if (n == 1) return cand[0];
   static const double z_by_mode[2][4] = {{2, 2, 2, 2}, {2, 2, 1, 0}};
   const int w = sym_worlds(bot_mode);
@@ -462,6 +498,157 @@ static int choose_sym(int seat, const TcObs *obs, const int *ids, int k) {
   return cand[choice];
 }
 
+/* Modes 7 and 8: release candidates RC2c (Heidi) and RC1 v2 (Nelli) of the
+ * TuppiExplore level-c gates (arms heidih5w256 and nelliplus_h5; frozen rules
+ * proposals/4_heidi_endgame_h5all, 1_heidi_w256_midlate, 5_heidi_h5all_w256).
+ *
+ * H5 classes of the legal cards in ordinary card play: by suit, in ascending
+ * card id. A legal card bid (shown) in this deal is a class of its own; two
+ * neighbouring legal cards of a suit share a class unless a card between them
+ * is unseen (not in the hand, not played, not shown and not a known exchanged
+ * card). A class's representative is its card of highest anchor logit (lower id
+ * on ties); representatives are ranked by logit, highest first, lower id on ties.
+ * Writes the representatives of the classes without a card in `skip` (the
+ * search's shortlist), ranked, at most `max` of them; returns how many. */
+static int h5_representatives(const TcObs *obs, const int *ids, int k, const float *logits,
+                              const int32_t *skip, int n_skip, int32_t *out, int max) {
+  uint64_t hand = obs->hand, played = 0, shown = 0, legal = 0;
+  for (int i = 0; i < obs->n_played; ++i) played |= 1ULL << obs->play_card[i];
+  for (int i = 0; i < obs->n_shows; ++i) shown |= 1ULL << obs->show_card[i];
+  uint64_t unseen = ~(hand | played | shown) & ((1ULL << 52) - 1);
+  if (obs->known_given >= 0) unseen &= ~(1ULL << obs->known_given);
+  if (obs->known_returned >= 0) unseen &= ~(1ULL << obs->known_returned);
+  for (int i = 0; i < k; ++i) if (ids[i] >= 0 && ids[i] < 52) legal |= 1ULL << ids[i];
+  uint64_t skipped = 0;
+  for (int i = 0; i < n_skip; ++i) skipped |= 1ULL << skip[i];
+  int32_t reps[52]; int n = 0, rep = -1, prev = -1, covered = 0;
+  for (int c = 0; c <= 52; ++c) {
+    int close = c == 52;
+    if (!close && !(legal >> c & 1)) continue;
+    if (!close && rep >= 0) {
+      /* A new suit, a shown card or an unseen card between ends the class. */
+      uint64_t between = (c - prev > 1) ? (((1ULL << c) - 1) & ~((1ULL << (prev + 1)) - 1)) : 0;
+      close = c / 13 != prev / 13 || (shown >> c & 1) || (shown >> prev & 1) || (unseen & between);
+    }
+    if (close && rep >= 0) {
+      if (!covered) reps[n++] = rep;
+      rep = -1; covered = 0;
+    }
+    if (c == 52) break;
+    if (rep < 0 || logits[c] > logits[rep]) rep = c;
+    covered |= (int)(skipped >> c & 1);
+    prev = c;
+  }
+  /* Rank: higher logit first, lower id on ties (insertion sort, stable). */
+  for (int i = 1; i < n; ++i) {
+    int32_t v = reps[i]; int j = i;
+    while (j > 0 && (logits[reps[j - 1]] < logits[v] || (logits[reps[j - 1]] == logits[v] && reps[j - 1] > v))) {
+      reps[j] = reps[j - 1]; --j;
+    }
+    reps[j] = v;
+  }
+  if (n > max) n = max;
+  memcpy(out, reps, sizeof(int32_t) * n);
+  return n;
+}
+
+/* The paired rule over `w` worlds (per_world[r * n + j]): the candidate whose mean
+ * gain over candidate 0 is > 0.003 and > z standard errors (sd with n - 1, every
+ * world counted) with the largest mean (the first on ties), else 0. */
+static int paired_choice(const double *per_world, int w, int n, double z) {
+  int choice = 0; double best = 0;
+  for (int j = 1; j < n; ++j) {
+    double mean = 0, var = 0;
+    for (int r = 0; r < w; ++r) mean += per_world[r * n + j] - per_world[r * n];
+    mean /= w;
+    for (int r = 0; r < w; ++r) {
+      double d = per_world[r * n + j] - per_world[r * n] - mean;
+      var += d * d;
+    }
+    double se = sqrt(var / (w - 1)) / sqrt((double)w);
+    if (mean > 0.003 && mean > z * se && (choice == 0 || mean > best)) { choice = j; best = mean; }
+  }
+  return choice;
+}
+
+/* One paired search; returns the rule's index, 0 when no world exists (-1 from the
+ * search) and -3 on any other failure. */
+static int paired_search(TcEnv *env, const TcMlp *rollout, const TcObs *obs, const int32_t *actions,
+                         int n, int w, double z, uint64_t *rng) {
+  double means[SYM_TOP], *per_world = malloc(sizeof(double) * (size_t)w * n);
+  if (!per_world || n > SYM_TOP) { free(per_world); return -3; }
+  int status = tc_search_world_values(env, rollout, obs, actions, n, w, 0, rng, means, per_world);
+  int choice = status == 0 ? paired_choice(per_world, w, n, z) : status == -1 ? 0 : -3;
+  free(per_world);
+  return choice;
+}
+
+/* Mode 7 (RC2c, arm heidih5w256): mode 5's decision, then in ordinary card play
+ * from trick 5, only while mode 5 keeps the anchor:
+ * - tricks 10-13: if the shortlist leaves out H5 classes, the anchor against the
+ *   representatives of at most 3 of them (ranked), 64 worlds, z 2;
+ * - else, tricks 5-13: if mode 5 searched and some candidate's mean gain is
+ *   positive, the shortlist again in 256 worlds, z 3.5.
+ * Both searches start from the cursor before the decision and leave it where
+ * mode 5 left it; tb_values and tb_sym_last report mode 5's search. */
+static int choose_rc2c(int seat, const TcObs *obs, const int *ids, int k) {
+  const uint64_t before = rngs[seat];
+  int baseline = choose_sym(seat, obs, ids, k);
+  if (baseline < 0 || obs->phase != TC_PH_PLAY || obs->soolaaja >= 0 || obs->n_played / 4 < 4 ||
+      sym_ncand < 1 || baseline != sym_cand[0]) return baseline;
+  const int trick = obs->n_played / 4;
+  if (trick >= 9 && trick < 13 && k > sym_ncand) {
+    int32_t actions[SYM_TOP] = {baseline};
+    int m = h5_representatives(obs, ids, k, sym_logits, sym_cand, sym_ncand, actions + 1, SYM_TOP - 1);
+    if (m) {
+      uint64_t rng = before;
+      int choice = paired_search(envs[seat], models[0], obs, actions, 1 + m, 64, 2.0, &rng);
+      if (choice < 0) return -3;
+      if (choice) return actions[choice];
+    }
+  }
+  if (sym_count >= 2) {
+    double top = sym_gain[1];
+    for (int j = 2; j < sym_count; ++j) if (sym_gain[j] > top) top = sym_gain[j];
+    if (top > 0) {
+      uint64_t rng = before;
+      int choice = paired_search(envs[seat], models[0], obs, sym_cand, sym_count, 256, 3.5, &rng);
+      if (choice < 0) return -3;
+      if (choice) return sym_cand[choice];
+    }
+  }
+  return baseline;
+}
+
+/* RC1 v2's endgame look-ahead (arm nelliplus_h5): in ordinary card play, the
+ * representatives of every H5 class (at most 4 cards in tricks 10-13), ranked by
+ * the anchor's logits, searched in 64 worlds by `rollout` (z 2, dd_left 0) from
+ * *rng, which it advances; one class is not searched (cursor unchanged); no
+ * consistent world gives the first. Returns the chosen card, which is the
+ * anchor's greedy card unless the search switches. The caller owns the
+ * environment: 4 * 64 game slots, play inference on `rollout` (PIB4, T2,
+ * eps 0.5, all seats; people as tc_env_set_belief_humans), sooli by the
+ * heuristics. Mode 8 and tuppi_ai.lite (hosted) both call it. */
+int tb_look_choose(TcEnv *env, const TcMlp *rollout, const TcMlp *anchor, const TcObs *obs,
+                   const int32_t *ids, int k, uint64_t *rng) {
+  if (!env || !rollout || !anchor || !obs || !ids || !rng || k < 1 || k > 13 ||
+      obs->phase != TC_PH_PLAY || obs->soolaaja >= 0) return -1;
+  for (int i = 0; i < k; ++i) if (ids[i] < 0 || ids[i] >= 52) return -1;
+  uint8_t features[2048]; float q[TC_NUM_ACTIONS];
+  tc_encode_v(obs, features, tc_mlp_encoder(anchor));
+  tc_mlp_forward(anchor, features, 1, q);
+  int32_t reps[SYM_TOP];
+  int n = h5_representatives(obs, ids, k, q, NULL, 0, reps, SYM_TOP);
+  if (n < 1) return -1;
+  if (n == 1) return reps[0];
+  int choice = paired_search(env, rollout, obs, reps, n, 64, 2.0, rng);
+  return choice < 0 ? -3 : reps[choice];
+}
+
+static int look_window(const TcObs *obs) {
+  return obs->phase == TC_PH_PLAY && obs->soolaaja < 0 && obs->n_played / 4 >= 9 && obs->n_played / 4 < 13;
+}
+
 /* Test hook: the mean gains over the anchor and their standard errors of the
  * last searched decision of modes 5 and 6 (candidate order as tb_values). */
 int tb_sym_last(double *gain, double *se) {
@@ -476,8 +663,9 @@ static int choose_observation(int seat, const TcObs *observation, const int *leg
   int ids[TC_NUM_ACTIONS_V2];
   memcpy(ids, legal, sizeof(int) * k);
   if (k == 0) return -2;
-  sym_count = 0;
+  sym_count = 0; sym_ncand = 0;
   if (k == 1) return ids[0];
+  if (bot_mode == 7) return choose_rc2c(seat, &obs, ids, k);
   if (sym_mode(bot_mode)) return choose_sym(seat, &obs, ids, k);
   if (lite_mode(bot_mode)) {
     if (obs.phase >= TC_PH_SOOLI_OFFER) return tc_sooli_policy(&obs, &rngs[seat]);
@@ -489,8 +677,14 @@ static int choose_observation(int seat, const TcObs *observation, const int *leg
     for (int i = 1; i < k; ++i)
       if (q[ids[i]] > q[ids[best]] || (q[ids[i]] == q[ids[best]] && ids[i] < ids[best])) best = i;
     int action = ids[best];
+    if (bot_mode == 8 && look_window(&obs)) {
+      /* Mode 8: the look-ahead's card when it differs from the greedy one. */
+      int look = tb_look_choose(envs[seat], models[0], model, &obs, ids, k, &look_rngs[seat]);
+      if (look < 0) return -3;
+      if (look != action) return look;
+    }
     if (tc_lite_net_applies(&obs, 9, 0))
-      action = tc_lite_net_h(likelihood_model(), match_equity, &obs, action, 16, 4,
+      action = tc_lite_net_h(net_model_for(bot_mode), match_equity, &obs, action, 16, 4,
                             human_mask & ~(1 << seat), 4.0, 0.8, &gate_rngs[seat], &belief_rngs[seat]);
     return action;
   }

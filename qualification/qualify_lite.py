@@ -13,6 +13,7 @@ sys.path[:0] = [str(root / 'engine/src'), str(root / 'ai')]
 assert importlib.util.find_spec('torch') is None, 'PyTorch must not be installed in the lite image'
 assert not any(shutil.which(name) for name in ('cc', 'gcc', 'g++', 'make')), 'Compiler tools must stay in the build stage'
 assert {p.name for p in (root / 'ai/models').iterdir()} == {'vrpo3_final.lite.npz', 'vrpo4_final.lite.npz', 'vrpo4sym_v1.lite.npz',
+                                                            'vrpo4sym_small_v1.lite.npz',
                                                             'equity_incumbent.json', 'hosted-models.lite.json', 'compact',
                                                             'compact_sym'}
 assert {p.name for p in (root / 'ai/models/compact').iterdir()} == {'models.json', 'vrpo1_actor_0504.f32', 'vrpo3_final.f32',
@@ -43,9 +44,11 @@ identity = verify_bot_identity('lite')
 assert identity['native_sha256'] == builder['bot']['native_sha256']
 # The frozen plain-lite oracle binds its original single model. The release
 # additionally carries C1H's unchanged equity table, Nelli 1.1's network
-# (vrpo4_final.lite.npz) and Nelli 1.5's (vrpo4sym_v1.lite.npz) in the verified manifest.
+# (vrpo4_final.lite.npz), Nelli 1.5's (vrpo4sym_v1.lite.npz) and Nelli 1.6's look-ahead network
+# (vrpo4sym_small_v1.lite.npz) in the verified manifest.
 manifest = json.loads((root / 'ai/models/hosted-models.lite.json').read_text())
-assert set(manifest) == {'vrpo3_final.lite.npz', 'vrpo4_final.lite.npz', 'vrpo4sym_v1.lite.npz', 'equity_incumbent.json'}
+assert set(manifest) == {'vrpo3_final.lite.npz', 'vrpo4_final.lite.npz', 'vrpo4sym_v1.lite.npz', 'vrpo4sym_small_v1.lite.npz',
+                         'equity_incumbent.json'}
 assert hashlib.sha256(json.dumps({'vrpo3_final.lite.npz': manifest['vrpo3_final.lite.npz']}, sort_keys=True).encode()).hexdigest() == reference['models_sha256']
 try:
     verify_bot_identity('full')

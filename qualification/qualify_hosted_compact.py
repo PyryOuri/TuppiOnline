@@ -2,7 +2,10 @@
 
 --mode 2 (default) is Heidi 1.1 with compact-reference.json; --mode 4 is Heidi 1.2
 (HostedHeidiAgent(seat, mode=4)) with compact-reference-heidi12.json; --mode 5 is Heidi 1.5
-(mode 5, models/compact_sym) with compact-reference-heidi15.json."""
+(mode 5, models/compact_sym) with compact-reference-heidi15.json; --mode 7 is Heidi 1.6
+(HostedHeidiAgent(seat, mode=7), the same worker) with compact-reference-heidi16.json. Hosted Nelli 1.6 is
+a lite bot of the server process (qualify_heidi.py), not a compact-worker bot. The fresh-worker repeat
+(shutdown(); warm()) is the restart check: a saved context continues exactly on a new worker."""
 import argparse
 import importlib.util
 import json
@@ -33,9 +36,11 @@ def main():
     p.add_argument('--report',type=Path)
     p.add_argument('--no-torch',action='store_true')
     p.add_argument('--require-host-limits',action='store_true')
-    p.add_argument('--mode',type=int,choices=(2,4,5),default=2,help='2 Heidi 1.1, 4 Heidi 1.2, 5 Heidi 1.5')
+    p.add_argument('--mode',type=int,choices=(2,4,5,7),default=2,help='2 Heidi 1.1, 4 Heidi 1.2, 5 Heidi 1.5, 7 Heidi 1.6')
     a=p.parse_args();fixture=json.loads(a.reference.read_text());rows=[]
-    bots={2:{'heidi10','heidi11'},4:{'heidi12'},5:{'heidi15'}}[a.mode]
+    bots={2:{'heidi10','heidi11'},4:{'heidi12'},5:{'heidi15'},7:{'heidi16'}}[a.mode]
+    agent_for=lambda seat:HostedHeidiAgent(seat,mode=a.mode)
+    words=3
     assert all(test['bot'] in bots for test in fixture['cases']),'reference bot and --mode differ'
     limits={}
     if a.require_host_limits:
@@ -50,14 +55,15 @@ def main():
         warm()
         for test in fixture['cases']:
             obs=observation_for(test);expected=test['expected']
-            agent=HostedHeidiAgent(obs.observing_seat,mode=a.mode)
+            agent=agent_for(obs.observing_seat)
+            assert len(agent.context)==words
             saved={**agent.checkpoint(),'context':expected['before'][agent.seat]}
             agent.restore(saved);agent.set_human_seats(test['humanSeats'])
             assert action_id(agent.choose_action(obs))==expected['action'],test['name']
             assert agent.context==expected['after'][agent.seat],test['name']+' cursor'
             rows.append({'name':test['name'],**agent.last_stats})
         shutdown();warm()
-        test=fixture['cases'][0];obs=observation_for(test);agent=HostedHeidiAgent(obs.observing_seat,mode=a.mode)
+        test=fixture['cases'][0];obs=observation_for(test);agent=agent_for(obs.observing_seat)
         agent.restore({**agent.checkpoint(),'context':test['expected']['before'][agent.seat]})
         agent.set_human_seats(test['humanSeats'])
         assert action_id(agent.choose_action(obs))==test['expected']['action']
@@ -65,7 +71,8 @@ def main():
         assert 'torch' not in sys.modules
         if a.no_torch:assert importlib.util.find_spec('torch') is None
         report={'passed':True,'mode':a.mode,'worker_requests':len(rows)+1,'fresh_worker_repeat':True,'cases':rows,
-                'worlds':64 if a.mode==5 else 1024,'inference':4 if a.mode==5 else 8,'torch_imported':False,'host_limits':limits}
+                'worlds':64 if a.mode>=5 else 1024,'inference':4 if a.mode>=5 else 8,'torch_imported':False,'host_limits':limits,
+                'checkpoint_schema':agent.checkpoint()['schema'],'context_words':words}
         if limits:
             limits['memory.peak']=(cgroup/'memory.peak').read_text().strip()
             limits['memory.events']=(cgroup/'memory.events').read_text()

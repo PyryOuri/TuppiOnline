@@ -21,18 +21,22 @@ const $ = id => document.getElementById(id);
 // Dan 1.1 adds his guarded NOLO habit and conservative bidding beside those two.
 // Heidi 1.5 (heidi15, a 64-world look-ahead around the suit-symmetric network) and
 // Nelli 1.5 (nelli15, Nelli's lite bot on that network) replace Heidi 1.2 and Nelli 1.1.
+// Heidi 1.6 (heidi16, Heidi 1.5 with a wider late-trick search) and Nelli 1.6 (nelli16,
+// Nelli 1.5 with a 64-world endgame look-ahead) replace Heidi 1.5 and Nelli 1.5.
 // The older ids stay selectable for their saves.
 const heidiNames = {heidi05: 'Nelli 1.0', nelli11: 'Nelli 1.1', heidi10: 'Heidi 1.0', heidi11: 'Heidi 1.1', heidi12: 'Heidi 1.2', dan11: 'Dan 1.1',
-  nelli15: 'Nelli 1.5', heidi15: 'Heidi 1.5'};
+  nelli15: 'Nelli 1.5', heidi15: 'Heidi 1.5', nelli16: 'Nelli 1.6', heidi16: 'Heidi 1.6'};
 const onlineHeidiNames = {tuppi_ai_lite_c1h_v1: 'Nelli 1.0', tuppi_ai_lite_c1h_v2: 'Nelli 1.1',
   tuppi_ai_heidi10_pib8_v1: 'Heidi 1.1', tuppi_ai_heidi12_pib8_v1: 'Heidi 1.2', tuppi_ai_dan11_v1: 'Dan 1.1',
-  tuppi_ai_lite_c1h_v3: 'Nelli 1.5', tuppi_ai_heidi15_sym64_v1: 'Heidi 1.5'};
+  tuppi_ai_lite_c1h_v3: 'Nelli 1.5', tuppi_ai_heidi15_sym64_v1: 'Heidi 1.5',
+  tuppi_ai_nelli16_sym64_v1: 'Nelli 1.6', tuppi_ai_heidi16_sym64_v1: 'Heidi 1.6'};
 // A new game started from an older bot's selection plays that bot's current version.
-const currentLocalBots = {heidi05: 'nelli15', nelli11: 'nelli15', heidi10: 'heidi15', heidi11: 'heidi15', heidi12: 'heidi15'};
+const currentLocalBots = {heidi05: 'nelli16', nelli11: 'nelli16', nelli15: 'nelli16',
+  heidi10: 'heidi16', heidi11: 'heidi16', heidi12: 'heidi16', heidi15: 'heidi16'};
 const liteLocalBots = ['heidi05', 'nelli11', 'nelli15'];  // W128; the Heidi 1.x search bots are W1024
-const worlds64Bots = ['dan11', 'heidi15'];  // Dan 1.1 and the Heidi 1.5 look-ahead: 64 worlds
+const worlds64Bots = ['dan11', 'heidi15', 'heidi16', 'nelli16'];  // Dan 1.1 and the look-ahead bots: 64 worlds
 // The online bots new rooms may choose, shown when the server lists them in bot_options.
-const onlineBotChoices = [['network-nelli15-option', 'tuppi_ai_lite_c1h_v3'], ['network-heidi15-option', 'tuppi_ai_heidi15_sym64_v1'], ['network-dan11-option', 'tuppi_ai_dan11_v1']];
+const onlineBotChoices = [['network-nelli16-option', 'tuppi_ai_nelli16_sym64_v1'], ['network-heidi16-option', 'tuppi_ai_heidi16_sym64_v1'], ['network-dan11-option', 'tuppi_ai_dan11_v1']];
 function botSelection(save = null) {
   let value = save ? (save.bot ?? String(save.worlds)) : $('worlds').value;
   if (!save) value = currentLocalBots[value] ?? value;

@@ -48,6 +48,7 @@ COPY --from=qualified /app/qualification/qualify_heidi.py qualification/qualify_
 COPY --from=qualified /app/qualification/heidi-reference.json qualification/heidi-reference.json
 COPY --from=qualified /app/qualification/heidi12-reference.json qualification/heidi12-reference.json
 COPY --from=qualified /app/qualification/nelli15-reference.json qualification/nelli15-reference.json
+COPY --from=qualified /app/qualification/nelli16-hosted-reference.json qualification/nelli16-hosted-reference.json
 COPY --from=qualified /app/qualification/qualify_compact.py qualification/qualify_compact.py
 COPY --from=qualified /app/qualification/qualify_hosted_compact.py qualification/qualify_hosted_compact.py
 COPY --from=qualified /app/qualification/qualify_dan.py qualification/qualify_dan.py
@@ -55,11 +56,15 @@ COPY --from=qualified /app/qualification/dan-reference.json qualification/dan-re
 COPY --from=qualified /app/qualification/compact-reference.json qualification/compact-reference.json
 COPY --from=qualified /app/qualification/compact-reference-heidi12.json qualification/compact-reference-heidi12.json
 COPY --from=qualified /app/qualification/compact-reference-heidi15.json qualification/compact-reference-heidi15.json
+COPY --from=qualified /app/qualification/compact-reference-heidi16.json qualification/compact-reference-heidi16.json
+COPY --from=qualified /app/qualification/compact-reference-nelli16.json qualification/compact-reference-nelli16.json
 ENV PYTHONPATH=/app/engine/src:/app/ai PYTHONDONTWRITEBYTECODE=1 \
-    TUPPI_HOSTED_BOT_LEVEL=lite TUPPI_HOSTED_HEIDI10=1 TUPPI_HOSTED_DAN11=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    TUPPI_HOSTED_BOT_LEVEL=lite TUPPI_HOSTED_HEIDI10=1 TUPPI_HOSTED_DAN11=1 \
+    OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 # These checks execute inside the final, PyTorch-free filesystem: plain lite, Nelli 1.0,
-# 1.1 and 1.5, and the compact controller in modes 2 (Heidi 1.1), 4 (Heidi 1.2) and 5 (Heidi 1.5,
-# models/compact_sym).
+# 1.1, 1.5 and hosted Nelli 1.6 (lite C1H_LOOK in the server process, showing fix off), and the
+# compact controller in modes 2 (Heidi 1.1), 4 (Heidi 1.2), 5 (Heidi 1.5, models/compact_sym),
+# 7 (Heidi 1.6) and 8 (the browser's Nelli 1.6, nine-word contexts; same directory).
 RUN python qualification/qualify_lite.py \
     && python qualification/qualify_heidi.py \
     && python qualification/qualify_compact.py --no-torch --report qualification/compact-result.json \
@@ -67,6 +72,10 @@ RUN python qualification/qualify_lite.py \
          --report qualification/compact-heidi12-result.json \
     && python qualification/qualify_compact.py --no-torch --mode 5 --reference qualification/compact-reference-heidi15.json \
          --report qualification/compact-heidi15-result.json \
+    && python qualification/qualify_compact.py --no-torch --mode 7 --reference qualification/compact-reference-heidi16.json \
+         --report qualification/compact-heidi16-result.json \
+    && python qualification/qualify_compact.py --no-torch --mode 8 --reference qualification/compact-reference-nelli16.json \
+         --report qualification/compact-nelli16-result.json \
     && python qualification/qualify_dan.py --no-torch --report qualification/dan-result.json \
     && groupadd --gid 10001 tuppi && useradd --uid 10001 --gid tuppi --no-create-home tuppi \
     && chmod +x start.sh

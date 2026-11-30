@@ -14,7 +14,23 @@ networks of modes 5 and 6, the look-ahead of training/SEARCH_SPEC.md section 2
 (TuppiOnline claude/colab-pro-compute-eval-nu8in4): role 0 the small network
 vrpo4sym_small_v1 (play-outs and play-inference likelihood), role 2 the anchor
 vrpo4sym_v1, role 1 VRPO3 (unused by modes 5 and 6). A controller serves the
-modes of its directory: (2, 4) or (5, 6).
+modes of its directory: (2, 4) or (5, 6, 7, 8).
+
+Modes 7 and 8 are the release candidates of 2026-11-30 on the same networks
+(native/tuppi_browser.c choose_rc2c and tb_look_choose): 7 (RC2c, Heidi) is
+mode 5 plus a complete late-trick shortlist (tricks 10-13) and a 256-world
+re-check (tricks 5-13); 8 (RC1 v2, Nelli) is the lite C1H bot on vrpo4sym_v1
+(mode 3) plus the 64-world look-ahead over every class of equivalent cards in
+tricks 10-13. Mode 7 keeps mode 5's three-word context. Mode 8's context has
+nine words: the lite cursor and sooli word (as mode 3), the safety net's gate and
+belief cursors, and the look-ahead cursor (initial_context(seat, 8)).
+
+Product names (owner, 30 November 2026): mode 7 is Heidi 1.6 and mode 8 Nelli 1.6. The
+hosted server serves Heidi 1.6 from its Heidi worker (one controller per process, switching
+directories for saved Heidi 1.1/1.2 tables) and Nelli 1.6 from a separate worker whose one
+controller stays on mode 8 (TuppiProject docs/HEIDI16_SERVER.md). tb_configure turns the
+showing fix on for the worker process only, so hosted Nelli 1.6 plays as the browser and the
+research arm nelliplus_h5 do, while the server process's lite bots keep their sampling.
 """
 from __future__ import annotations
 
@@ -36,8 +52,11 @@ MODES = (2, 4)
 NETWORKS = ((0, "vrpo1_actor_0504.f32", 256, 2, 804508),
             (1, "vrpo3_final.f32", 512, 4, 3185820),
             (2, "vrpo4_final.f32", 768, 4, 6351516))
-#: Modes 5 (64 worlds) and 6 (16 worlds) of the look-ahead, their directory and networks.
-SYM_MODES = (5, 6)
+#: Modes 5 (64 worlds), 6 (16 worlds), 7 (RC2c) and 8 (RC1 v2) of the look-ahead, their
+#: directory and networks.
+SYM_MODES = (5, 6, 7, 8)
+#: Modes whose context carries the lite bot's cursors (nine words).
+LITE_SYM_MODES = (8,)
 SYM_DIRECTORY = ROOT / "models/compact_sym"
 SYM_NETWORKS = ((0, "vrpo4sym_small_v1.f32", 256, 2, 804508),
                 (1, "vrpo3_final.f32", 512, 4, 3185820),
@@ -72,15 +91,25 @@ def model_identity(directory: Path | None = None, networks=NETWORKS) -> dict:
     return {"manifest": manifest, "sha256": hashlib.sha256(blob).hexdigest()}
 
 
-def initial_context(seat: int) -> list[int]:
+def _words(value: int) -> list[int]:
+    return [value & 0xffffffff, value >> 32]
+
+
+def initial_context(seat: int, mode: int | None = None) -> list[int]:
+    """A seat's context at the start of a game: three words, or nine for mode 8 (the lite
+    cursors of tuppi_ai.lite and the look-ahead cursor, which starts as the three-word one)."""
     if type(seat) is not int or seat not in range(4):
         raise ValueError("invalid controller seat")
     rng = (2 * seat) * 2654435761 + 1
+    if mode in LITE_SYM_MODES:
+        lite = (0x9E3779B97F4A7C15 * (seat + 1)) & 0xFFFFFFFFFFFFFFFF
+        return [*_words(lite), 0, *_words(0x5AFE0000 + seat), *_words(0xBE11EF00 + seat), *_words(rng)]
     return [rng & 0xffffffff, rng >> 32, 0]
 
 
-def validate_context(context) -> list[int]:
-    if (type(context) not in (list, tuple) or len(context) != 3
+def validate_context(context, mode: int | None = None) -> list[int]:
+    words = 9 if mode in LITE_SYM_MODES else 3
+    if (type(context) not in (list, tuple) or len(context) != words
             or any(type(v) is not int or not 0 <= v <= 0xffffffff for v in context)
             or context[2] > 2):
         raise ValueError("invalid compact controller context")
@@ -90,7 +119,8 @@ def validate_context(context) -> list[int]:
 def _mode(mode, modes=MODES) -> int:
     if type(mode) is not int or mode not in modes:
         if modes == SYM_MODES:
-            raise ValueError("compact look-ahead controller mode must be 5 (64 worlds) or 6 (16 worlds)")
+            raise ValueError("compact look-ahead controller mode must be 5 (64 worlds), 6 (16 worlds), "
+                             "7 (RC2c) or 8 (RC1 v2)")
         raise ValueError("compact controller mode must be 2 (Heidi 1.0/1.1) or 4 (Heidi 1.2)")
     return mode
 
@@ -110,6 +140,8 @@ class CompactController:
         lib.tb_configure_inference.argtypes = [C.c_int, C.c_int]
         lib.tb_set_human_seats.argtypes = [C.c_int]
         lib.tb_restore_context.argtypes = [C.c_int, C.c_uint32, C.c_uint32, C.c_int]
+        lib.tb_restore_net_context.argtypes = [C.c_int] + [C.c_uint32] * 4
+        lib.tb_restore_look_context.argtypes = [C.c_int, C.c_uint32, C.c_uint32]
         lib.tb_context.argtypes = [C.c_int, C.c_int]
         lib.tb_context.restype = C.c_uint32
         lib.tb_choose_observation.argtypes = [C.POINTER(native.TcObs), C.POINTER(C.c_int32), C.c_int]
@@ -143,14 +175,15 @@ class CompactController:
 
     def choose(self, observation, context, human_seats=(), mode=None):
         """`mode` None keeps the current mode; another mode of this controller's
-        directory ((2, 4) or (5, 6)) switches to it when it differs."""
-        context = validate_context(context)
+        directory ((2, 4) or (5, 6, 7, 8)) switches to it when it differs. Mode 8 takes and
+        returns a nine-word context, every other mode three words."""
         people = frozenset(human_seats)
         if any(type(s) is not int or s not in range(4) for s in people):
             raise ValueError("invalid human seats")
         mode = self.mode if mode is None else _mode(mode, self.modes)
         if mode is None:
             raise RuntimeError("compact controller mode is not configured")
+        context = validate_context(context, mode)
         mask = sum(1 << s for s in people)
         if mode != self.mode:
             self._configure(mode, mask)
@@ -159,12 +192,14 @@ class CompactController:
         legal = list(observation.legal_actions)
         ids = [action_id(a) for a in legal]
         ordered = (C.c_int32 * len(ids))(*ids)
-        if self.lib.tb_set_human_seats(mask) or self.lib.tb_restore_context(seat, *context):
+        if (self.lib.tb_set_human_seats(mask) or self.lib.tb_restore_context(seat, *context[:3])
+                or (len(context) == 9 and (self.lib.tb_restore_net_context(seat, *context[3:7])
+                                           or self.lib.tb_restore_look_context(seat, *context[7:])))):
             raise RuntimeError("compact controller restore failed")
         selected = self.lib.tb_choose_observation(C.byref(obs), ordered, len(ids))
         if selected not in ids:
             raise RuntimeError(f"compact controller failed ({selected})")
-        next_context = [int(self.lib.tb_context(seat, f)) for f in range(3)]
+        next_context = [int(self.lib.tb_context(seat, f)) for f in range(len(context))]
         value_ids, values = (C.c_int32 * 210)(), (C.c_double * 210)()
         count = self.lib.tb_values(value_ids, values)
         return legal[ids.index(selected)], next_context, {int(value_ids[i]): values[i] for i in range(count)}

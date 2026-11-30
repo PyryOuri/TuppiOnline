@@ -39,6 +39,8 @@ from .match_runner import (
     NELLI11_PROFILE_KEY,
     NELLI15_PROFILE_KEY,
     HEIDI15_PROFILE_KEY,
+    HEIDI16_PROFILE_KEY,
+    NELLI16_PROFILE_KEY,
     HEIDI_SEARCH_MODES,
     DAN11_PROFILE_KEY,
     LiveMatchRunner,
@@ -127,7 +129,8 @@ HEIDI_PROFILE_KEYS = LITE_ROOM_PROFILE_KEYS | HEIDI_SEARCH_PROFILE_KEYS
 #: the online Nelli 1.0 and Heidi 1.1 keep their earlier ids heidi05 and heidi10).
 RESEARCH_BOT_IDS = {HEIDI_LITE_PROFILE_KEY: "heidi05", HEIDI_SEARCH_PROFILE_KEY: "heidi10",
                     NELLI11_PROFILE_KEY: "nelli11", HEIDI12_PROFILE_KEY: "heidi12", DAN11_PROFILE_KEY: "dan11",
-                    NELLI15_PROFILE_KEY: "nelli15", HEIDI15_PROFILE_KEY: "heidi15"}
+                    NELLI15_PROFILE_KEY: "nelli15", HEIDI15_PROFILE_KEY: "heidi15",
+                    NELLI16_PROFILE_KEY: "nelli16", HEIDI16_PROFILE_KEY: "heidi16"}
 
 
 @dataclass(slots=True)
@@ -280,8 +283,8 @@ class Room:
             record.update(schema_version=OPEN_SEATS_ROOM_RECORD_SCHEMA_VERSION,
                 open_seats=sorted(self.open_seats), handover_seats=sorted(self.handover_seats()))
         if self.ai_profile_key in HEIDI_PROFILE_KEYS:
-            # v6 binds a lite C1H profile (Nelli 1.0 or 1.1), v7 a search profile
-            # (Heidi 1.1 or 1.2); the fields are the same for both keys of each.
+            # v6 binds a lite-family profile (Nelli 1.0-1.6, Dan 1.1), v7 a search
+            # profile (Heidi 1.1-1.6); the fields are the same for every key of each.
             schema = HEIDI_ROOM_RECORD_SCHEMA_VERSION if self.ai_profile_key in LITE_ROOM_PROFILE_KEYS else HEIDI_SEARCH_ROOM_RECORD_SCHEMA_VERSION
             record.update(schema_version=schema, ai_profile_key=self.ai_profile_key,
                 ruleset_id=self.ruleset_id.value, match_index=self.match_index, paused=self.paused,
@@ -385,8 +388,8 @@ class RoomManager:
     ) -> tuple[Room, Session]:
         name = self._validate_name(display_name)
         self._validate_ai_seats(ai_seats)
-        # Nelli 1.0/1.1 and Heidi 1.1/1.2 stay accepted (an older client may
-        # still ask for them); new clients are offered Nelli 1.5 and Heidi 1.5.
+        # Nelli 1.0-1.5 and Heidi 1.1-1.5 stay accepted (an older client may
+        # still ask for them); new clients are offered Nelli 1.6 and Heidi 1.6.
         if bot_profile is not None and (self._ai_profile_key != TUPPI_AI_PROFILE_KEY or
                 bot_profile not in {TUPPI_AI_PROFILE_KEY, *HEIDI_PROFILE_KEYS}):
             raise RoomError("invalid_bot_profile")
