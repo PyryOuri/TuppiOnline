@@ -41,6 +41,11 @@ tuppi_ai.lite.C1H_LOOK), in this process like every lite bot, with the
 process-wide showing fix off as for hosted Nelli 1.5 (owner, 30 November 2026;
 the browser's controller mode 8 has it on). Its checkpoint (lite.v3) adds the
 look-ahead cursor (docs/HEIDI16_SERVER.md).
+
+``HostedLiteAgent(seat, options="c1h_look", model="p4")`` is Nelli 1.7 (owner, 1 December
+2026): Nelli 1.6 with the large network P4 (tuppi_ai.lite.MODEL_P4) instead of vrpo4sym_v1,
+the same look-ahead, cursors and lite.v3 checkpoint; the room's profile key names the network
+(docs/NELLI17_SERVER.md).
 """
 from __future__ import annotations
 
@@ -61,10 +66,14 @@ import time
 LEVELS = ("lite", "full")
 LITE_OPTIONS = ("off", "c1", "c1h", "d1")
 #: Options a room's profile may choose besides LITE_OPTIONS (not a server-wide
-#: setting): "c1h_look" is Nelli 1.6 (tuppi_ai.lite.C1H_LOOK, model "sym" only).
+#: setting): "c1h_look" is Nelli 1.6 (tuppi_ai.lite.C1H_LOOK, model "sym") and Nelli 1.7
+#: (model "p4").
 ROOM_LITE_OPTIONS = LITE_OPTIONS + ("c1h_look",)
-#: Lite networks: "v3" is tuppi_ai.lite.MODEL (VRPO3), "v4" tuppi_ai.lite.MODEL_V4.
-LITE_MODELS = ("v3", "v4", "sym")
+#: Lite networks: "v3" is tuppi_ai.lite.MODEL (VRPO3), "v4" tuppi_ai.lite.MODEL_V4, "sym"
+#: tuppi_ai.lite.MODEL_SYM (vrpo4sym_v1), "p4" tuppi_ai.lite.MODEL_P4 (Nelli 1.7 only).
+LITE_MODELS = ("v3", "v4", "sym", "p4")
+#: The networks of the look-ahead options "c1h_look": Nelli 1.6 and Nelli 1.7.
+LOOK_MODELS = ("sym", "p4")
 #: Compact controller mode -> (checkpoint schema, display name). Mode 2 is
 #: Heidi 1.1 (anchor and likelihood VRPO3), mode 4 Heidi 1.2 (the VRPO4
 #: network as anchor only), mode 5 Heidi 1.5 (the look-ahead, models/compact_sym).
@@ -375,7 +384,8 @@ def lite_options() -> str:
 def hosted_agents(seats, *, options: str | None = None, model: str = "v3") -> dict:
     if options is not None:
         if (level() != "lite" or options not in ROOM_LITE_OPTIONS or model not in LITE_MODELS
-                or (options == "c1h_look" and model != "sym")):
+                or (options == "c1h_look" and model not in LOOK_MODELS)
+                or (model == "p4" and options != "c1h_look")):
             raise ValueError("unsupported hosted bot option")
         return {seat: HostedLiteAgent(seat, options=options, model=model) for seat in seats}
     if model != "v3":
@@ -386,10 +396,11 @@ def hosted_agents(seats, *, options: str | None = None, model: str = "v3") -> di
 
 def warm() -> None:
     if level() == "lite":
-        from tuppi_ai.lite import MODEL_SYM, MODEL_V4, shared_look, shared_mlp
+        from tuppi_ai.lite import MODEL_P4, MODEL_SYM, MODEL_V4, shared_look, shared_mlp
         shared_mlp()
         shared_mlp(MODEL_V4)  # Nelli 1.1: a missing or damaged network fails at startup
         shared_mlp(MODEL_SYM)  # Nelli 1.5 and 1.6
+        shared_mlp(MODEL_P4)  # Nelli 1.7
         shared_look()  # Nelli 1.6's look-ahead: the small network vrpo4sym_small_v1 and its environment
         if heidi_enabled():
             heidi_identity()  # Heidi 1.1/1.2 rooms: a damaged models/compact manifest fails at startup
@@ -579,7 +590,8 @@ class HostedLiteAgent:
     VRPO4 base network (tuppi_ai.lite.MODEL_V4, Nelli 1.1); "sym" the
     suit-symmetric network (tuppi_ai.lite.MODEL_SYM, Nelli 1.5). Checkpoints do
     not name the network (the room's profile key does), so all restore alike.
-    ``options="c1h_look"`` (model "sym" only) is Nelli 1.6 (tuppi_ai.lite.C1H_LOOK):
+    ``options="c1h_look"`` is Nelli 1.6 (tuppi_ai.lite.C1H_LOOK, model "sym") or
+    Nelli 1.7 (model "p4", tuppi_ai.lite.MODEL_P4; "p4" serves only these options):
     its checkpoint is lite.v3, lite.v2's fields plus the look-ahead cursor, and only
     a lite.v3 record of those options restores it (nor does lite.v3 restore any other
     lite bot)."""
@@ -589,8 +601,10 @@ class HostedLiteAgent:
         from tuppi_ai.lite import C1, C1H, C1H_LOOK, D1, LiteAgent
         if model not in LITE_MODELS:
             raise ValueError("unsupported hosted lite model")
-        if options == "c1h_look" and model != "sym":
-            raise ValueError("Nelli 1.6's look-ahead needs the sym network")
+        if options == "c1h_look" and model not in LOOK_MODELS:
+            raise ValueError("Nelli 1.6's look-ahead needs the sym network (Nelli 1.7: p4)")
+        if model == "p4" and options != "c1h_look":
+            raise ValueError("the p4 network is Nelli 1.7's (options c1h_look) only")
         self.seat = seat
         self.model = model
         self.options = lite_options() if options is None else options
@@ -600,9 +614,12 @@ class HostedLiteAgent:
         elif model == "v4":
             from tuppi_ai.lite import MODEL_V4
             self._agent = LiteAgent(seat, options=chosen, model=MODEL_V4)
-        else:
+        elif model == "sym":
             from tuppi_ai.lite import MODEL_SYM
             self._agent = LiteAgent(seat, options=chosen, model=MODEL_SYM)
+        else:
+            from tuppi_ai.lite import MODEL_P4
+            self._agent = LiteAgent(seat, options=chosen, model=MODEL_P4)
 
     def set_human_seats(self, seats) -> None:
         """The seats people play now (the runner calls this before each decision; c1h reads their moves loosely)."""

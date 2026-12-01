@@ -32,3 +32,9 @@ hosted `ai/` are built from TuppiAI 326f59b (TuppiAI-heidi16-20261130, native co
 release-candidate modes 7 (Heidi 1.6) and 8 (Nelli 1.6)) with the tools of TuppiBrowser-heidi16-20261130. The Heidi 1.5
 runtime (33ef8f37...), the Dan 1.1 runtime (72bd855d...) and the Heidi 1.2 runtime (d0ef4461...) stay
 retained with their snapshots above.
+
+Nelli 1.7 release (1 December 2026): the current runtime `90b42ca7...` has the Heidi 1.6
+runtime's WASM and build.json byte for byte (built from the native sources of TuppiAI-heidi16-20261130, which
+TuppiAI 515dc40 (TuppiAI-nelli17-20261201) keeps unchanged); only models.json differs: it adds P4
+(vrpo4sym_p4.f32, "set": "p4", Nelli 1.7's role 2). The hosted `ai/` is from TuppiAI-nelli17-20261201 with the tools of
+TuppiBrowser-nelli17-20261201. The Heidi 1.6 runtime (ffda458a...) and the earlier ones stay retained.

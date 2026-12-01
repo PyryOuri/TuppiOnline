@@ -1,20 +1,20 @@
 {
   "schema": "tuppi.hosted.source.v1",
   "commits": {
-    "browser": "16d468385aae08b45b88e3df79d44ab282fb435c",
-    "engine": "581506663123edc5da1ab45659593949b3a24b98",
-    "ai": "326f59b6a5f1bf961e17b1dcf538598c1fbb15dd"
+    "browser": "6236983281a8b4c720e2dd7f794cd711f1c97155",
+    "engine": "268cfcaf03423d55e87dc2d9910cbff49e86a716",
+    "ai": "515dc40fdbf57cc31f4a198ba064d9c0bf21dd3f"
   },
   "files": [
     {
       "path": "Dockerfile",
-      "bytes": 6040,
-      "sha256": "c0b835709d073911761833f801c372b245e96b6cb38c6c1b2214f54a02750e11"
+      "bytes": 6540,
+      "sha256": "00af70d0a2aa8ef03a5acb5272beb3dd4fad4ffee6837a40ba3c8959115db46a"
     },
     {
       "path": "HOSTED_HEIDI.md",
-      "bytes": 11840,
-      "sha256": "f8b7e8ec675bf33fb021312299ad05f89b0f6470348ca8fcd857c1301e7ae9a0"
+      "bytes": 12997,
+      "sha256": "ff8fb674366dc457df2c87e1f9d66170c086ee72b99822db8ac5d7b7993f842f"
     },
     {
       "path": "ai/models/compact/equity.f64",
@@ -40,6 +40,31 @@
       "path": "ai/models/compact/vrpo4_final.f32",
       "bytes": 25406064,
       "sha256": "d1789d37a19a0b3834b0299967675bcd828e4fbb58df8001cb0ec8f51504f5ff"
+    },
+    {
+      "path": "ai/models/compact_nelli17/equity.f64",
+      "bytes": 400,
+      "sha256": "8e01246f723210a8e0364a63748de460b94b6e5a513e8e747dc91744f1bc3f0b"
+    },
+    {
+      "path": "ai/models/compact_nelli17/models.json",
+      "bytes": 2135,
+      "sha256": "126e66254d90ddb02507b8df7f611093dfdba06f1e702bbbaf1001828e2fb599"
+    },
+    {
+      "path": "ai/models/compact_nelli17/vrpo3_final.f32",
+      "bytes": 12743280,
+      "sha256": "0e4bba619908ad3fa92a75fb118470b436ffa571caaca5e8f6aab497be633b47"
+    },
+    {
+      "path": "ai/models/compact_nelli17/vrpo4sym_p4.f32",
+      "bytes": 25406064,
+      "sha256": "13bea625016fdbfd0a655d9b4a67263819c55d72765f48224500a8c7fc4819fd"
+    },
+    {
+      "path": "ai/models/compact_nelli17/vrpo4sym_small_v1.f32",
+      "bytes": 3218032,
+      "sha256": "7f22f73e6a9bd83739f66225663da9c7a74eb5dfbc39950a014e9b04673482e3"
     },
     {
       "path": "ai/models/compact_sym/equity.f64",
@@ -73,8 +98,8 @@
     },
     {
       "path": "ai/models/hosted-models.json",
-      "bytes": 749,
-      "sha256": "94ede33b8291ae004fbeff6d6c0aa58de395cf6168208cd8998ca2e241a50f67"
+      "bytes": 843,
+      "sha256": "6150887342d2cab38a8917ec6720ca67f3b3723b610c821d76c09cd09f3d7644"
     },
     {
       "path": "ai/models/vrpo1_actor_0504.pt",
@@ -100,6 +125,11 @@
       "path": "ai/models/vrpo4_final.pt",
       "bytes": 25415613,
       "sha256": "0e980b4f3344c511cd7faf6e7258433a088be26431000e83cfb21c36c51d0deb"
+    },
+    {
+      "path": "ai/models/vrpo4sym_p4.lite.npz",
+      "bytes": 25406598,
+      "sha256": "9e53aca2d009d2009f32fdd50d4b0347e03035eebcbc1f9761633f87d25ddc07"
     },
     {
       "path": "ai/models/vrpo4sym_small_v1.lite.npz",
@@ -263,8 +293,8 @@
     },
     {
       "path": "ai/tuppi_ai/compact.py",
-      "bytes": 11379,
-      "sha256": "346375da788a4f7c58c1a3affb27c5a63e6af7468b80a50ca7912f28de8c2d08"
+      "bytes": 12492,
+      "sha256": "573616a9236aca7ddf10a3521daa450ac00d35b759544ade83a9893250e96fbc"
     },
     {
       "path": "ai/tuppi_ai/dan.py",
@@ -318,8 +348,8 @@
     },
     {
       "path": "ai/tuppi_ai/lite.py",
-      "bytes": 12787,
-      "sha256": "3179a45393f469d52eedb38d4e51aa30982d86bf2255ba012c13d745bfb9da12"
+      "bytes": 13603,
+      "sha256": "1be9440fe31ea6155a0c1b9f440c1f3695158d7e90d774c2710c8c97b6de6374"
     },
     {
       "path": "ai/tuppi_ai/match_eval.py",
@@ -398,8 +428,8 @@
     },
     {
       "path": "browser-source/README.md",
-      "bytes": 2247,
-      "sha256": "0ad7745c2a6cfa5bd7fae9d7a5f70ba4a19f90e62ff40ae928a5fdbd5b13c76c"
+      "bytes": 2768,
+      "sha256": "b37945a12c0f8f5215c44d98506876e3d7dbf1c2f0e6cd46808e0931f09203bc"
     },
     {
       "path": "browser-source/TuppiAI-dan11-product-20261026/native/showing_constraints.h",
@@ -1758,8 +1788,8 @@
     },
     {
       "path": "engine/schemas/network/http_api.schema.json",
-      "bytes": 27403,
-      "sha256": "32027255546cd292bc9c88edb74a52ddc67b0aee89d26ef9a327ddea687f91e3"
+      "bytes": 27694,
+      "sha256": "a02b02c130f5bd43e0320ec36059e6b2684aa9fc56e1f123fb2609775147d634"
     },
     {
       "path": "engine/schemas/network/post_match_analysis.schema.json",
@@ -2953,13 +2983,13 @@
     },
     {
       "path": "engine/src/tuppi_server/hosted.py",
-      "bytes": 49213,
-      "sha256": "261528adac49d5764bff5e99c7c1ba15cdef4a8b00601d38dc92ce1210b3b6cc"
+      "bytes": 49432,
+      "sha256": "7c5d220973bdef5c213c5ed4b8169b01ccb5edbb7f655b5d1646d8da0c919b00"
     },
     {
       "path": "engine/src/tuppi_server/hosted_bot.py",
-      "bytes": 29706,
-      "sha256": "d724aaf69b84a5acc796d3253004108da33b54522cdf5e2c9773b8d1e261b1fa"
+      "bytes": 30758,
+      "sha256": "fc39289253f15f0ef57e7a9d777ecd8c5992d9035da4074d961d2c25ac9b30b5"
     },
     {
       "path": "engine/src/tuppi_server/hosted_site.py",
@@ -2978,8 +3008,8 @@
     },
     {
       "path": "engine/src/tuppi_server/match_runner.py",
-      "bytes": 64501,
-      "sha256": "12b11a551e906e890f35ebe73829fed95bc5a2039353eb1503e9bc23f4d0c3e8"
+      "bytes": 65228,
+      "sha256": "d51f4ebb6883e9e76941871bf90925ff5fd4feee643a56da803cefceda7f21cc"
     },
     {
       "path": "engine/src/tuppi_server/persistence.py",
@@ -3008,13 +3038,13 @@
     },
     {
       "path": "engine/src/tuppi_server/results.py",
-      "bytes": 6263,
-      "sha256": "6deb46f542ba8e5ec3652c3da00344aa137693d7cadb19fde103591d22036675"
+      "bytes": 6312,
+      "sha256": "8b3762878b8608beecda4625df5a829648f747549d0c4b7b4b6d1972bfef6e7e"
     },
     {
       "path": "engine/src/tuppi_server/rooms.py",
-      "bytes": 63763,
-      "sha256": "474d0be8f6fe5603468fcc3f4dbec2b36255b52a1f46b0944ffec0250c2ead68"
+      "bytes": 63840,
+      "sha256": "1c3cd5a24b82ac802a90d07e26899eb34505ec7aef9feea1b93fd615e49e7997"
     },
     {
       "path": "engine/src/tuppi_server/sooli_training_analysis.py",
@@ -3048,8 +3078,8 @@
     },
     {
       "path": "qualification/README.md",
-      "bytes": 1836,
-      "sha256": "74c16948f0718f9f2632b0280861cfb68fc854bede7fe45cd5ca0240cddb257b"
+      "bytes": 2224,
+      "sha256": "6403504fdfb1c5874e84ad7c5278023218ba9910e2b322801c9251412bb040a6"
     },
     {
       "path": "qualification/browser-speed.json",
@@ -3075,6 +3105,11 @@
       "path": "qualification/compact-reference-nelli16.json",
       "bytes": 98398,
       "sha256": "d9e4395daf597915fae0a219b8f18f07deff7d28eb28bf4d2342bd8a770271e7"
+    },
+    {
+      "path": "qualification/compact-reference-nelli17.json",
+      "bytes": 115238,
+      "sha256": "431743f54e533c2d4fc8903c8b1994eed6744413e8cfc5041b9f9c0c3181f85b"
     },
     {
       "path": "qualification/compact-reference.json",
@@ -3127,9 +3162,14 @@
       "sha256": "dc7bd3dcf428b22a61f638a4b33f02ffc78ea5f2adff64a876a0d5d6b06fa8e7"
     },
     {
+      "path": "qualification/nelli17-hosted-reference.json",
+      "bytes": 357834,
+      "sha256": "5cf31c33eacdc54d75cb23a8a108f30459cc7e3c7b8c3872f28ffda87260acd6"
+    },
+    {
       "path": "qualification/package_lite.py",
-      "bytes": 2312,
-      "sha256": "f15befe1930d58dd681d7b789a99189e41ac03c596e05f8d49121d6d60e7f3da"
+      "bytes": 2582,
+      "sha256": "60475bb7bc43fd2a7e43d33ed0423f07c720d6f9a7d3a13f2ea96de00b4276ba"
     },
     {
       "path": "qualification/qualify.py",
@@ -3138,8 +3178,8 @@
     },
     {
       "path": "qualification/qualify_compact.py",
-      "bytes": 8164,
-      "sha256": "26bf808fb0ce01b56a7037b3ae770fcc45b33583c240e51d741f1156c8c208c3"
+      "bytes": 8874,
+      "sha256": "14477d87279566318eb7a12ab1e74c1cd82b59ec1e8e711b85cc9f9608806e4a"
     },
     {
       "path": "qualification/qualify_dan.py",
@@ -3148,8 +3188,8 @@
     },
     {
       "path": "qualification/qualify_heidi.py",
-      "bytes": 4581,
-      "sha256": "5de66bf3e913af26eb9e4be721d1409d66207924ca65b1ab9d6f1cfd648056b1"
+      "bytes": 4877,
+      "sha256": "d06d0d8913db811012b416f69d46d0c254bf5d9caa8992196caf3f5477f1b7af"
     },
     {
       "path": "qualification/qualify_hosted_compact.py",
@@ -3158,8 +3198,8 @@
     },
     {
       "path": "qualification/qualify_lite.py",
-      "bytes": 5712,
-      "sha256": "dbad08d755de5de9aad388b69aa0b3c097cdce3ceb1d6d64e1f0ae0a2ca47ec7"
+      "bytes": 6145,
+      "sha256": "e2a949da6f47b87cc29597e0bc065a40fa1432b8c3030d93c5e5b5430c85f37a"
     },
     {
       "path": "qualification/reference-w1024.json",
@@ -3193,13 +3233,18 @@
     },
     {
       "path": "web/app.mjs",
-      "bytes": 108671,
-      "sha256": "9fe40a3d9d42d284eb5bfb677f4105def1c234e640b090cfcfd762880fd0335d"
+      "bytes": 108840,
+      "sha256": "40ac0e6dda17bc6e35523c29283df5f7b83f2ebc830d1dd60082f77d310e9784"
     },
     {
       "path": "web/bootstrap.033f26379c9ec791.mjs",
       "bytes": 3214,
       "sha256": "033f26379c9ec791520ed8e2e396232a72b1cc034623ce39c6cbe489d5b55687"
+    },
+    {
+      "path": "web/bootstrap.0cec78e00d316638.mjs",
+      "bytes": 3214,
+      "sha256": "0cec78e00d316638a9413c17773291d3bb67df72c589c4e211a9a0c449180242"
     },
     {
       "path": "web/bootstrap.5e07dd0004ccd4aa.mjs",
@@ -3297,6 +3342,11 @@
       "sha256": "5d5508b99008b0fa60e741f864ef5ea112115475cd9ccd983c425e7a5ecf2f6d"
     },
     {
+      "path": "web/client.8a37ee60ffc93cb2.mjs",
+      "bytes": 214698,
+      "sha256": "8a37ee60ffc93cb2bd607fe4a6ebbee4a6ec281803359204dce6b0b34da256d4"
+    },
+    {
       "path": "web/client.8b7d5f92a3e6d15b.mjs",
       "bytes": 212739,
       "sha256": "8b7d5f92a3e6d15b4aea037546f3bdf734a71b0cfc4d5c2f44459311835cd37a"
@@ -3319,7 +3369,7 @@
     {
       "path": "web/current-release.json",
       "bytes": 690,
-      "sha256": "0e110f817daf02ade3532bbe19ac7f392eaadeab5645ff34651e574f60bd47d6"
+      "sha256": "b9d25579bf5223a8de0b99693f79986e10eeca73025c9ad6d459900885e9e58c"
     },
     {
       "path": "web/deployment.json",
@@ -3350,6 +3400,11 @@
       "path": "web/engine.689619683e025e34.mjs",
       "bytes": 46555,
       "sha256": "689619683e025e34dd22e7c046dcc3da5e6fe982e54e9ce8ae3105b242439abb"
+    },
+    {
+      "path": "web/engine.891a5c9c0479db82.mjs",
+      "bytes": 46971,
+      "sha256": "891a5c9c0479db825201e92109cf12111ba60b14cd9416afe054cc6ffa1b373d"
     },
     {
       "path": "web/engine.a2a4da7025eb0937.mjs",
@@ -3402,6 +3457,11 @@
       "sha256": "bb00af470a8860d4b636ede560a7a4a010e7f6c79b5db36c8bd7dd6083da3f25"
     },
     {
+      "path": "web/frontend.7fb9b2fd333cd92b.json",
+      "bytes": 690,
+      "sha256": "b9d25579bf5223a8de0b99693f79986e10eeca73025c9ad6d459900885e9e58c"
+    },
+    {
       "path": "web/frontend.a759381fff869624.json",
       "bytes": 690,
       "sha256": "8408461e273a2f7c984eb7e6f3cbda9925ef856cdacf44a344f97dc1d0ece65c"
@@ -3434,7 +3494,7 @@
     {
       "path": "web/frontend.json",
       "bytes": 690,
-      "sha256": "0e110f817daf02ade3532bbe19ac7f392eaadeab5645ff34651e574f60bd47d6"
+      "sha256": "b9d25579bf5223a8de0b99693f79986e10eeca73025c9ad6d459900885e9e58c"
     },
     {
       "path": "web/hand.mjs",
@@ -3463,8 +3523,8 @@
     },
     {
       "path": "web/index.html",
-      "bytes": 29337,
-      "sha256": "11081453557110b33ac0e0c40ce8674c0b514b479e33f6a78332cff652608dcb"
+      "bytes": 29472,
+      "sha256": "a353f8fcd14cdf2fc1c6b2229c9c00d97708fbb845543c04ef0d8afebb34e68f"
     },
     {
       "path": "web/launch.33988c7364d1fcf3.html",
@@ -3490,6 +3550,11 @@
       "path": "web/launch.7a74ad82e327ccf5.html",
       "bytes": 28833,
       "sha256": "d62f1e1b8aca9c2a0787cbdafd54781099c2069c8729795202344c178a138dd5"
+    },
+    {
+      "path": "web/launch.7fb9b2fd333cd92b.html",
+      "bytes": 29506,
+      "sha256": "ecafa3cb2131dd1f74b773dfb65aa385f5871578748abf28fa17ab20535427ef"
     },
     {
       "path": "web/launch.a759381fff869624.html",
@@ -3538,8 +3603,8 @@
     },
     {
       "path": "web/offline-manifest.json",
-      "bytes": 38444,
-      "sha256": "9e27301f6a7dbd51d70e0af8c069d79797c4f3717559444b77cc8504a9cdfa2c"
+      "bytes": 42542,
+      "sha256": "02af88ef6b4b7d69439b298d335555c088151abd20dff75aa3c0414634465973"
     },
     {
       "path": "web/offline-shell.0f95d8770ed15261.txt",
@@ -3617,6 +3682,11 @@
       "sha256": "a235b1bfa376c4783ac72f6de7b912201bf9a33328867409641cd913c329839b"
     },
     {
+      "path": "web/offline-shell.a353f8fcd14cdf2f.txt",
+      "bytes": 29472,
+      "sha256": "a353f8fcd14cdf2fc1c6b2229c9c00d97708fbb845543c04ef0d8afebb34e68f"
+    },
+    {
       "path": "web/offline-shell.ab24a01edd1fc2f6.txt",
       "bytes": 27408,
       "sha256": "ab24a01edd1fc2f6b96d22a88d3ef1c0f27a3c740908cc821e11b09fb1b3f1ab"
@@ -3652,6 +3722,11 @@
       "sha256": "e5bdc3c167a9c2b490a5b150a119823583fa3ba7758f164e41885453a1cd25d1"
     },
     {
+      "path": "web/offline-shell.ecafa3cb2131dd1f.txt",
+      "bytes": 29506,
+      "sha256": "ecafa3cb2131dd1f74b773dfb65aa385f5871578748abf28fa17ab20535427ef"
+    },
+    {
       "path": "web/offline-shell.f8efd2440a3b7198.txt",
       "bytes": 27442,
       "sha256": "f8efd2440a3b7198f81df46b5be340e54d32535442d1ab64d84f1bb609569301"
@@ -3668,8 +3743,8 @@
     },
     {
       "path": "web/presentation.mjs",
-      "bytes": 6890,
-      "sha256": "2fe7a4a923cceee683cac72d7eacdd5e176b0d192fe7629a1cd687710e92434a"
+      "bytes": 6901,
+      "sha256": "bac684ad7571003468923bc1d5b6b3b6095d4b685d374915e0677438a1804f8c"
     },
     {
       "path": "web/privacy.css",
@@ -3932,6 +4007,71 @@
       "sha256": "d1789d37a19a0b3834b0299967675bcd828e4fbb58df8001cb0ec8f51504f5ff"
     },
     {
+      "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/build.json",
+      "bytes": 13720,
+      "sha256": "8ff51d3d58dad904156baea9fe9815bb8c2a313df45a62305b92dd55888399ed"
+    },
+    {
+      "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/equity.f64",
+      "bytes": 400,
+      "sha256": "8e01246f723210a8e0364a63748de460b94b6e5a513e8e747dc91744f1bc3f0b"
+    },
+    {
+      "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/models.json",
+      "bytes": 3582,
+      "sha256": "24965f46860510952457622ee77da29a918ac3630754bb6c71c5d157d4c8e5fd"
+    },
+    {
+      "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/tuppi-thread.mjs",
+      "bytes": 24365,
+      "sha256": "071b30bbda95a00c72634c828d205285789d7f54332c5e6cdbb30062a2d729a8"
+    },
+    {
+      "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/tuppi-thread.wasm",
+      "bytes": 141643,
+      "sha256": "cd12b6822a8008dc9c94cba8b9939d32ea3e584d89e0a9c33fab152e4a5efcb2"
+    },
+    {
+      "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/tuppi.mjs",
+      "bytes": 10014,
+      "sha256": "71a7f422a023cbb0168fcf13594611681c4072ef6c5b75e98b44681424d6522d"
+    },
+    {
+      "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/tuppi.wasm",
+      "bytes": 127666,
+      "sha256": "5f42bb0db6907ba58409855b210e0c0edc9f2ceb5c991ad641755d3b7e474c31"
+    },
+    {
+      "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/vrpo1_actor_0504.f32",
+      "bytes": 3218032,
+      "sha256": "beb1f890947748a3df254dc200b9433547babc9fe40388fe76ba82e0f01abbda"
+    },
+    {
+      "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/vrpo3_final.f32",
+      "bytes": 12743280,
+      "sha256": "0e4bba619908ad3fa92a75fb118470b436ffa571caaca5e8f6aab497be633b47"
+    },
+    {
+      "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/vrpo4_final.f32",
+      "bytes": 25406064,
+      "sha256": "d1789d37a19a0b3834b0299967675bcd828e4fbb58df8001cb0ec8f51504f5ff"
+    },
+    {
+      "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/vrpo4sym_p4.f32",
+      "bytes": 25406064,
+      "sha256": "13bea625016fdbfd0a655d9b4a67263819c55d72765f48224500a8c7fc4819fd"
+    },
+    {
+      "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/vrpo4sym_small_v1.f32",
+      "bytes": 3218032,
+      "sha256": "7f22f73e6a9bd83739f66225663da9c7a74eb5dfbc39950a014e9b04673482e3"
+    },
+    {
+      "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/vrpo4sym_v1.f32",
+      "bytes": 25406064,
+      "sha256": "06ad3f89cd998cf832ba0f5fae376188c8ea756984cfc4435c727c06d4f46392"
+    },
+    {
       "path": "web/runtime/95497f1ebdf0979b8463f3822cf3db85ad8495ed85ae1fe3e5b3b09962871b5d/build.json",
       "bytes": 4140,
       "sha256": "c31f8c1e857f438b5f95e0b984ca9ed07ff42043016703a12bbe8b5810ffe854"
@@ -4128,13 +4268,13 @@
     },
     {
       "path": "web/runtime.mjs",
-      "bytes": 19273,
-      "sha256": "ece8a23320a1cb76d2961c4e332518542c0c4ca9015b351e1f70691fdfac0fc8"
+      "bytes": 19619,
+      "sha256": "c7539bb0af2a4aafaac99c1f0275bc48e63af141ebc7078b94f9d7a193c9a586"
     },
     {
       "path": "web/session.mjs",
-      "bytes": 12306,
-      "sha256": "74ae8b94ac1396e5512adeb6d391dda7487209399ae5d672fafd0a98ca251023"
+      "bytes": 12337,
+      "sha256": "022a228e23f3cc0a2114dbc8dbe072bebaced96464b0fdc8e434cd10adcedbbd"
     },
     {
       "path": "web/storage.mjs",
@@ -4163,8 +4303,8 @@
     },
     {
       "path": "web/sw.mjs",
-      "bytes": 23085,
-      "sha256": "893e2b3ae6d39774dc70347e659ff4cc534529346fbcc2e09e6b5e32eab1daa6"
+      "bytes": 23300,
+      "sha256": "6425e515a9833b0120dd6c8a0bc038b588f5171212350e0a12db9345b9234af0"
     },
     {
       "path": "web/table.mjs",
@@ -4173,12 +4313,12 @@
     },
     {
       "path": "web/worker.mjs",
-      "bytes": 9504,
-      "sha256": "c2bd4ac67fd4e2a46f1340a3359cfa9d59d9aadf6855903f097eb87864760b56"
+      "bytes": 9543,
+      "sha256": "69eef741f53e07caec8a7bfeca31b77d8e6c6bf6585a731f1ba02496c1bf276c"
     }
   ],
-  "release": "4264fa63e66e57433a626294b01d59b6b90d3753036d001bf9363f1eebd9333f",
-  "linux_image_executed": true,
+  "release": "d9e198dfd8543df94937739249593fc2124aacf386e1fe30c01606cdd54f11fc",
+  "linux_image_executed": false,
   "hosted_compact": {
     "profile": "tuppi_ai_heidi12_pib8_v1",
     "name": "Heidi 1.2",
@@ -4278,215 +4418,6 @@
       "small_pt": "ef2a33652fa587be5af1b1c55de8387a11934bf799390d3663468feb05262210"
     }
   },
-  "deployment_parent": "518984c8ba2e1df3132e4680c2d85c3f56820ed3",
-  "browser_build": {
-    "ai_commit": "326f59b6a5f1bf961e17b1dcf538598c1fbb15dd",
-    "ai_worktree": "TuppiAI-heidi16-20261130",
-    "file_map": {
-      "TuppiAI-heidi16-20261130/native/tuppi_core.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_core.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_env.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_env.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_search.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_search.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_dd.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dd.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_mlp.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_mlp.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_sooli.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_sooli.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_sooli_policy.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_sooli_policy.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_dd_wr.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dd_wr.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_lite_net.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_lite_net.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_browser.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_browser.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_parallel.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_parallel.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_dan.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dan.c",
-      "TuppiAI-heidi16-20261130/native/showing_constraints.h": "browser-source/TuppiAI-heidi16-20261130/native/showing_constraints.h",
-      "TuppiAI-heidi16-20261130/native/tuppi_core.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_core.h",
-      "TuppiAI-heidi16-20261130/native/tuppi_dan.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dan.h",
-      "TuppiAI-heidi16-20261130/native/tuppi_matrix.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_matrix.h",
-      "TuppiAI-heidi16-20261130/native/tuppi_mlp.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_mlp.h",
-      "TuppiAI-heidi16-20261130/native/tuppi_parallel.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_parallel.h",
-      "TuppiBrowser-heidi16-20261130/tools/thread_runtime.js": "browser-source/TuppiBrowser-heidi16-20261130/tools/thread_runtime.js"
-    },
-    "inference_candidates": 8,
-    "runtime_identity": "ffda458ae1fcda17675415d3f6d736daa2d37e59adfe1ad4d35af9e3e99403f9",
-    "retained_runtimes": [
-      "31426bbf97821e2c275339a66147d8cdfe7ffcbbc6b089b3b9bbc41881415413",
-      "33ef8f373a5337a18594f06dda16b919c5bdc54c7c3f35cf39c18ddf7410b85a",
-      "4341014ea0acfb9a7673d2bc015ebb36a31ea89c1b638290a4c80652f3748a91",
-      "63d3ac3e516499968243fb5a9e77f5b72138a1a9c3fc78d6f8c5e7f0d75e19c6",
-      "72bd855dd1c52ffe5817ff07c5c3b5a5c7e34b6bda73fa7832730c7fb5d417a7",
-      "95497f1ebdf0979b8463f3822cf3db85ad8495ed85ae1fe3e5b3b09962871b5d",
-      "ab2b37c6fa31035c211fab2fbf99505dd7b5d4f562dc9fc2a4d1db333f5773bc",
-      "d0ef4461f89ef7ac126bf428b908d8dbf2227d82c2a8f6cb823ecde6d02cb769"
-    ],
-    "previous_browser_build": {
-      "ai_commit": "b229db78b9436062d86f4b6db6ef223e217cf89f",
-      "ai_worktree": "TuppiAI-symsearch-20261128",
-      "file_map": {
-        "TuppiAI-symsearch-20261128/native/tuppi_core.c": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_core.c",
-        "TuppiAI-symsearch-20261128/native/tuppi_env.c": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_env.c",
-        "TuppiAI-symsearch-20261128/native/tuppi_search.c": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_search.c",
-        "TuppiAI-symsearch-20261128/native/tuppi_dd.c": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_dd.c",
-        "TuppiAI-symsearch-20261128/native/tuppi_mlp.c": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_mlp.c",
-        "TuppiAI-symsearch-20261128/native/tuppi_sooli.c": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_sooli.c",
-        "TuppiAI-symsearch-20261128/native/tuppi_sooli_policy.c": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_sooli_policy.c",
-        "TuppiAI-symsearch-20261128/native/tuppi_dd_wr.c": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_dd_wr.c",
-        "TuppiAI-symsearch-20261128/native/tuppi_lite_net.c": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_lite_net.c",
-        "TuppiAI-symsearch-20261128/native/tuppi_browser.c": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_browser.c",
-        "TuppiAI-symsearch-20261128/native/tuppi_parallel.c": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_parallel.c",
-        "TuppiAI-symsearch-20261128/native/tuppi_dan.c": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_dan.c",
-        "TuppiAI-symsearch-20261128/native/showing_constraints.h": "browser-source/TuppiAI-symsearch-20261128/native/showing_constraints.h",
-        "TuppiAI-symsearch-20261128/native/tuppi_core.h": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_core.h",
-        "TuppiAI-symsearch-20261128/native/tuppi_dan.h": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_dan.h",
-        "TuppiAI-symsearch-20261128/native/tuppi_matrix.h": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_matrix.h",
-        "TuppiAI-symsearch-20261128/native/tuppi_mlp.h": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_mlp.h",
-        "TuppiAI-symsearch-20261128/native/tuppi_parallel.h": "browser-source/TuppiAI-symsearch-20261128/native/tuppi_parallel.h",
-        "TuppiBrowser-heidi20-20261128/tools/thread_runtime.js": "browser-source/TuppiBrowser-heidi20-20261128/tools/thread_runtime.js"
-      },
-      "inference_candidates": 8,
-      "runtime_identity": "33ef8f373a5337a18594f06dda16b919c5bdc54c7c3f35cf39c18ddf7410b85a",
-      "retained_runtimes": [
-        "31426bbf97821e2c275339a66147d8cdfe7ffcbbc6b089b3b9bbc41881415413",
-        "4341014ea0acfb9a7673d2bc015ebb36a31ea89c1b638290a4c80652f3748a91",
-        "63d3ac3e516499968243fb5a9e77f5b72138a1a9c3fc78d6f8c5e7f0d75e19c6",
-        "72bd855dd1c52ffe5817ff07c5c3b5a5c7e34b6bda73fa7832730c7fb5d417a7",
-        "95497f1ebdf0979b8463f3822cf3db85ad8495ed85ae1fe3e5b3b09962871b5d",
-        "ab2b37c6fa31035c211fab2fbf99505dd7b5d4f562dc9fc2a4d1db333f5773bc",
-        "d0ef4461f89ef7ac126bf428b908d8dbf2227d82c2a8f6cb823ecde6d02cb769"
-      ],
-      "bots": {
-        "nelli11": {
-          "worlds": 128,
-          "mode": 3,
-          "roles": [
-            0,
-            2
-          ]
-        },
-        "heidi12": {
-          "worlds": 1024,
-          "mode": 4,
-          "roles": [
-            0,
-            1,
-            2
-          ],
-          "inference": 8,
-          "anchor_role": 2,
-          "likelihood_role": 1,
-          "rollout_role": 0
-        },
-        "dan11": {
-          "worlds": 64,
-          "context_words": 8
-        },
-        "nelli15": {
-          "worlds": 128,
-          "mode": 3,
-          "roles": [
-            0,
-            2
-          ],
-          "role_files": [
-            "vrpo1_actor_0504.f32",
-            "vrpo4sym_v1.f32"
-          ]
-        },
-        "heidi15": {
-          "worlds": 64,
-          "mode": 5,
-          "roles": [
-            0,
-            2
-          ],
-          "inference": 4,
-          "role_files": [
-            "vrpo4sym_small_v1.f32",
-            "vrpo4sym_v1.f32"
-          ]
-        }
-      },
-      "qualification": "audit_deliverables/tuppi_symsearch_20261128/release (host Mac checks)",
-      "scope": "Adds Heidi 1.5 and Nelli 1.5 (new games); earlier bots unchanged on fixtures"
-    },
-    "bots": {
-      "nelli11": {
-        "worlds": 128,
-        "mode": 3,
-        "roles": [
-          0,
-          2
-        ]
-      },
-      "heidi12": {
-        "worlds": 1024,
-        "mode": 4,
-        "roles": [
-          0,
-          1,
-          2
-        ],
-        "inference": 8,
-        "anchor_role": 2,
-        "likelihood_role": 1,
-        "rollout_role": 0
-      },
-      "dan11": {
-        "worlds": 64,
-        "context_words": 8
-      },
-      "nelli15": {
-        "worlds": 128,
-        "mode": 3,
-        "roles": [
-          0,
-          2
-        ],
-        "role_files": [
-          "vrpo1_actor_0504.f32",
-          "vrpo4sym_v1.f32"
-        ]
-      },
-      "heidi15": {
-        "worlds": 64,
-        "mode": 5,
-        "roles": [
-          0,
-          2
-        ],
-        "inference": 4,
-        "role_files": [
-          "vrpo4sym_small_v1.f32",
-          "vrpo4sym_v1.f32"
-        ]
-      },
-      "nelli16": {
-        "worlds": 64,
-        "mode": 8,
-        "roles": [
-          0,
-          2
-        ],
-        "inference": 4,
-        "context_words": 9,
-        "role_files": [
-          "vrpo4sym_small_v1.f32",
-          "vrpo4sym_v1.f32"
-        ]
-      },
-      "heidi16": {
-        "worlds": 64,
-        "mode": 7,
-        "roles": [
-          0,
-          2
-        ],
-        "inference": 4,
-        "role_files": [
-          "vrpo4sym_small_v1.f32",
-          "vrpo4sym_v1.f32"
-        ]
-      }
-    },
-    "qualification": "audit_deliverables/tuppi_heidi16_release_20261130/release (host Mac checks)",
-    "scope": "Adds Heidi 1.6 and Nelli 1.6 (new games); earlier bots unchanged on fixtures"
-  },
   "hosted_heidi16": {
     "profile": "tuppi_ai_heidi16_sym64_v1",
     "name": "Heidi 1.6",
@@ -4512,146 +4443,17 @@
     "room_record": "tuppi.server.room_record.v6",
     "causal_confirmation": "audit_deliverables/tuppi_heidi16_release_20261130/confirm/hosted-nelli16-stage2.json"
   },
-  "release_status": "Heidi 1.6 / Nelli 1.6 over 8eb602d; coordinator verifies and pushes; owner deploys",
-  "previous_linux_image": {
-    "image": "tuppi-online:heidi16-03",
-    "id": "sha256:048482a83be742c1beada36028c941daf0b7e80b69bc41a4166da8abb657b242",
-    "bytes": 536425866,
-    "platform": "linux/amd64 (Rosetta, one-vCPU VM)",
-    "build_qualification": "Dockerfile in-image checks passed: qualify.py W128/W1024, qualify_lite (500 deals), qualify_heidi (Nelli 1.0/1.1/1.5), qualify_compact modes 2/4/5/7/8, qualify_dan",
-    "at_0.5_cpu_512mib_no_swap": {
-      "direct7_max_decision_s": 2.36,
-      "direct8_max_decision_s": 0.42,
-      "worker7_max_decision_s": 2.12,
-      "worker4_after_mode7_max_decision_s": 35.23,
-      "cgroup_memory_peak_bytes": {
-        "direct7": 136101888,
-        "direct8": 139407360,
-        "worker7": 429346816,
-        "worker4": 443531264
-      },
-      "nelli16_timing": {
-        "c1h_look": {
-          "decisions": 338,
-          "per_deal_s": 2.920537988499992,
-          "p50_s": 0.003167654000094444,
-          "p95_s": 0.3161719350000567,
-          "max_s": 0.8820357810000132,
-          "tricks_10_13": {
-            "n": 96,
-            "p95_s": 0.30150285399997756,
-            "max_s": 0.3647158490000493
-          }
-        },
-        "c1h": {
-          "decisions": 338,
-          "per_deal_s": 2.206769821333277,
-          "p50_s": 0.0030591029999413877,
-          "p95_s": 0.06262647999994897,
-          "max_s": 0.9327798799999982,
-          "tricks_10_13": {
-            "n": 96,
-            "p95_s": 0.052847299000063686,
-            "max_s": 0.9327798799999982
-          }
-        }
-      },
-      "oom_kill": 0
+  "server_memory_fix": {
+    "engine_commit": "5815066",
+    "cause": "per-thread native solver caches (tuppi_dd_wr.c transposition table, ~150 MB per thread at 2**20 buckets) multiplied by asyncio.to_thread executor threads running C1H / look-ahead decisions",
+    "fix": "in-process lite decisions on one dedicated thread (hosted_bot.lite_call), face-up table 2**16 buckets in the server process; decisions unchanged (4 x 338 hosted lite reference decisions replay exactly)",
+    "mac_probe_4_concurrent_nelli15_tables_mb": {
+      "before": 788,
+      "after": 194
     },
-    "service_fixture": {
-      "passed": false,
-      "memory": null,
-      "error": "AssertionError [ERR_ASSERTION]: stage A progress\n    at file:///Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/check_hosted_heidi16_service.mjs:148:10",
-      "tables": [
-        {
-          "label": "heidi16",
-          "profile": "tuppi_ai_heidi16_sym64_v1",
-          "actions": 1,
-          "completedDeals": 0,
-          "turn_p50_s": 0,
-          "turn_p95_s": 0,
-          "turn_max_s": 0,
-          "turns": 0
-        },
-        {
-          "label": "nelli16-0",
-          "profile": "tuppi_ai_nelli16_sym64_v1",
-          "actions": 8,
-          "completedDeals": 0,
-          "turn_p50_s": 0.3148862910000007,
-          "turn_p95_s": 0.5721909169999999,
-          "turn_max_s": 0.5721909169999999,
-          "turns": 7
-        },
-        {
-          "label": "nelli16-1",
-          "profile": "tuppi_ai_nelli16_sym64_v1",
-          "actions": 1,
-          "completedDeals": 0,
-          "turn_p50_s": 0,
-          "turn_p95_s": 0,
-          "turn_max_s": 0,
-          "turns": 0
-        },
-        {
-          "label": "nelli16-2",
-          "profile": "tuppi_ai_nelli16_sym64_v1",
-          "actions": 8,
-          "completedDeals": 0,
-          "turn_p50_s": 0.25140512499999934,
-          "turn_p95_s": 0.6657139169999992,
-          "turn_max_s": 0.6657139169999992,
-          "turns": 7
-        },
-        {
-          "label": "nelli16-3",
-          "profile": "tuppi_ai_nelli16_sym64_v1",
-          "actions": 4,
-          "completedDeals": 0,
-          "turn_p50_s": 0.5081489160000001,
-          "turn_p95_s": 1.3181197920000005,
-          "turn_max_s": 1.3181197920000005,
-          "turns": 3
-        },
-        {
-          "label": "tuppiai",
-          "profile": "tuppi_ai_search_v1",
-          "actions": 1,
-          "completedDeals": 0,
-          "turn_p50_s": 0,
-          "turn_p95_s": 0,
-          "turn_max_s": 0,
-          "turns": 0
-        },
-        {
-          "label": "nelli15",
-          "profile": "tuppi_ai_lite_c1h_v3",
-          "actions": 9,
-          "completedDeals": 0,
-          "turn_p50_s": 0.377212708,
-          "turn_p95_s": 0.4742763329999998,
-          "turn_max_s": 0.4742763329999998,
-          "turns": 8
-        },
-        {
-          "label": "second-search",
-          "profile": "tuppi_ai_heidi16_sym64_v1",
-          "actions": 0,
-          "completedDeals": 0,
-          "turn_p50_s": 0,
-          "turn_p95_s": 0,
-          "turn_max_s": 0,
-          "turns": 0
-        }
-      ],
-      "note": "at 0.5 CPU / 512 MiB seven tables at full speed thrash (anon ~490 MB, file cache ~12 MB) on this image and equally on the live release image heidi15-01 (diagnostics release/linux/diag/service_a_*.json)"
-    },
-    "attempt_passed": false,
-    "attempt_error": "RuntimeError: service failed (1): d5\",\"worlds\":64},\"heidi16\":{\"inference\":4,\"max_active_tables\":1,\"models_sha256\":\"e3412a2420e15ad9221f4a04c1e2850798abc9a72fa5550873760e2dee324cd5\",\"worlds\":64},\"level",
-    "not_run": "upgrade from the live image",
-    "records": "/Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/linux/attempt_03"
+    "records": "audit_deliverables/tuppi_heidi16_release_20261130/memory"
   },
-  "linux_image": {
+  "previous_linux_image": {
     "image": "tuppi-online:heidi16-04",
     "id": "sha256:c7da1e0f51495b345ec76726dd4a0892438564ea7470c5d0ea0cfd2bafd4dac3",
     "bytes": 536427393,
@@ -4789,17 +4591,7 @@
     "not_run": "upgrade from the live image",
     "records": "/Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/linux/attempt_04"
   },
-  "server_memory_fix": {
-    "engine_commit": "5815066",
-    "cause": "per-thread native solver caches (tuppi_dd_wr.c transposition table, ~150 MB per thread at 2**20 buckets) multiplied by asyncio.to_thread executor threads running C1H / look-ahead decisions",
-    "fix": "in-process lite decisions on one dedicated thread (hosted_bot.lite_call), face-up table 2**16 buckets in the server process; decisions unchanged (4 x 338 hosted lite reference decisions replay exactly)",
-    "mac_probe_4_concurrent_nelli15_tables_mb": {
-      "before": 788,
-      "after": 194
-    },
-    "records": "audit_deliverables/tuppi_heidi16_release_20261130/memory"
-  },
-  "service_scenario_512mib": {
+  "previous_service_scenario_512mib": {
     "image": "tuppi-online:heidi16-04",
     "stage_A_seven_tables": "runs: server RSS 236-240 MB (was ~500 at 1 GiB before the fix), cgroup anon ~460 MB, peak 512 MB with page-cache reclaim, no OOM",
     "stage_B_heidi12_switch_under_load": "Heidi 1.2 table progresses (3 moves, turn 90 s) but the other tables stall while it runs (anon 485 MB, file cache 4 MB): does not fit",
@@ -4808,5 +4600,283 @@
       "/Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/linux/diag/service_final2_512m_full.json",
       "/Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/linux/diag/service_final4_512m_skipB.json"
     ]
-  }
+  },
+  "deployment_parent": "0b114cec57e8fdf4f036d08c56e66fb54ba56678",
+  "browser_build": {
+    "ai_commit": "515dc40fdbf57cc31f4a198ba064d9c0bf21dd3f",
+    "ai_worktree": "TuppiAI-nelli17-20261201",
+    "file_map": {
+      "TuppiAI-heidi16-20261130/native/tuppi_core.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_core.c",
+      "TuppiAI-heidi16-20261130/native/tuppi_env.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_env.c",
+      "TuppiAI-heidi16-20261130/native/tuppi_search.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_search.c",
+      "TuppiAI-heidi16-20261130/native/tuppi_dd.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dd.c",
+      "TuppiAI-heidi16-20261130/native/tuppi_mlp.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_mlp.c",
+      "TuppiAI-heidi16-20261130/native/tuppi_sooli.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_sooli.c",
+      "TuppiAI-heidi16-20261130/native/tuppi_sooli_policy.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_sooli_policy.c",
+      "TuppiAI-heidi16-20261130/native/tuppi_dd_wr.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dd_wr.c",
+      "TuppiAI-heidi16-20261130/native/tuppi_lite_net.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_lite_net.c",
+      "TuppiAI-heidi16-20261130/native/tuppi_browser.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_browser.c",
+      "TuppiAI-heidi16-20261130/native/tuppi_parallel.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_parallel.c",
+      "TuppiAI-heidi16-20261130/native/tuppi_dan.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dan.c",
+      "TuppiAI-heidi16-20261130/native/showing_constraints.h": "browser-source/TuppiAI-heidi16-20261130/native/showing_constraints.h",
+      "TuppiAI-heidi16-20261130/native/tuppi_core.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_core.h",
+      "TuppiAI-heidi16-20261130/native/tuppi_dan.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dan.h",
+      "TuppiAI-heidi16-20261130/native/tuppi_matrix.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_matrix.h",
+      "TuppiAI-heidi16-20261130/native/tuppi_mlp.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_mlp.h",
+      "TuppiAI-heidi16-20261130/native/tuppi_parallel.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_parallel.h",
+      "TuppiBrowser-heidi16-20261130/tools/thread_runtime.js": "browser-source/TuppiBrowser-heidi16-20261130/tools/thread_runtime.js"
+    },
+    "wasm_build": "byte-identical to runtime ffda458a (Heidi 1.6): tuppi*.wasm, tuppi*.mjs and build.json copied, not rebuilt",
+    "inference_candidates": 8,
+    "runtime_identity": "90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291",
+    "retained_runtimes": [
+      "31426bbf97821e2c275339a66147d8cdfe7ffcbbc6b089b3b9bbc41881415413",
+      "33ef8f373a5337a18594f06dda16b919c5bdc54c7c3f35cf39c18ddf7410b85a",
+      "4341014ea0acfb9a7673d2bc015ebb36a31ea89c1b638290a4c80652f3748a91",
+      "63d3ac3e516499968243fb5a9e77f5b72138a1a9c3fc78d6f8c5e7f0d75e19c6",
+      "72bd855dd1c52ffe5817ff07c5c3b5a5c7e34b6bda73fa7832730c7fb5d417a7",
+      "95497f1ebdf0979b8463f3822cf3db85ad8495ed85ae1fe3e5b3b09962871b5d",
+      "ab2b37c6fa31035c211fab2fbf99505dd7b5d4f562dc9fc2a4d1db333f5773bc",
+      "d0ef4461f89ef7ac126bf428b908d8dbf2227d82c2a8f6cb823ecde6d02cb769",
+      "ffda458ae1fcda17675415d3f6d736daa2d37e59adfe1ad4d35af9e3e99403f9"
+    ],
+    "previous_browser_build": {
+      "ai_commit": "326f59b6a5f1bf961e17b1dcf538598c1fbb15dd",
+      "ai_worktree": "TuppiAI-heidi16-20261130",
+      "file_map": {
+        "TuppiAI-heidi16-20261130/native/tuppi_core.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_core.c",
+        "TuppiAI-heidi16-20261130/native/tuppi_env.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_env.c",
+        "TuppiAI-heidi16-20261130/native/tuppi_search.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_search.c",
+        "TuppiAI-heidi16-20261130/native/tuppi_dd.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dd.c",
+        "TuppiAI-heidi16-20261130/native/tuppi_mlp.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_mlp.c",
+        "TuppiAI-heidi16-20261130/native/tuppi_sooli.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_sooli.c",
+        "TuppiAI-heidi16-20261130/native/tuppi_sooli_policy.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_sooli_policy.c",
+        "TuppiAI-heidi16-20261130/native/tuppi_dd_wr.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dd_wr.c",
+        "TuppiAI-heidi16-20261130/native/tuppi_lite_net.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_lite_net.c",
+        "TuppiAI-heidi16-20261130/native/tuppi_browser.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_browser.c",
+        "TuppiAI-heidi16-20261130/native/tuppi_parallel.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_parallel.c",
+        "TuppiAI-heidi16-20261130/native/tuppi_dan.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dan.c",
+        "TuppiAI-heidi16-20261130/native/showing_constraints.h": "browser-source/TuppiAI-heidi16-20261130/native/showing_constraints.h",
+        "TuppiAI-heidi16-20261130/native/tuppi_core.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_core.h",
+        "TuppiAI-heidi16-20261130/native/tuppi_dan.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dan.h",
+        "TuppiAI-heidi16-20261130/native/tuppi_matrix.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_matrix.h",
+        "TuppiAI-heidi16-20261130/native/tuppi_mlp.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_mlp.h",
+        "TuppiAI-heidi16-20261130/native/tuppi_parallel.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_parallel.h",
+        "TuppiBrowser-heidi16-20261130/tools/thread_runtime.js": "browser-source/TuppiBrowser-heidi16-20261130/tools/thread_runtime.js"
+      },
+      "inference_candidates": 8,
+      "runtime_identity": "ffda458ae1fcda17675415d3f6d736daa2d37e59adfe1ad4d35af9e3e99403f9",
+      "retained_runtimes": [
+        "31426bbf97821e2c275339a66147d8cdfe7ffcbbc6b089b3b9bbc41881415413",
+        "33ef8f373a5337a18594f06dda16b919c5bdc54c7c3f35cf39c18ddf7410b85a",
+        "4341014ea0acfb9a7673d2bc015ebb36a31ea89c1b638290a4c80652f3748a91",
+        "63d3ac3e516499968243fb5a9e77f5b72138a1a9c3fc78d6f8c5e7f0d75e19c6",
+        "72bd855dd1c52ffe5817ff07c5c3b5a5c7e34b6bda73fa7832730c7fb5d417a7",
+        "95497f1ebdf0979b8463f3822cf3db85ad8495ed85ae1fe3e5b3b09962871b5d",
+        "ab2b37c6fa31035c211fab2fbf99505dd7b5d4f562dc9fc2a4d1db333f5773bc",
+        "d0ef4461f89ef7ac126bf428b908d8dbf2227d82c2a8f6cb823ecde6d02cb769"
+      ],
+      "bots": {
+        "nelli11": {
+          "worlds": 128,
+          "mode": 3,
+          "roles": [
+            0,
+            2
+          ]
+        },
+        "heidi12": {
+          "worlds": 1024,
+          "mode": 4,
+          "roles": [
+            0,
+            1,
+            2
+          ],
+          "inference": 8,
+          "anchor_role": 2,
+          "likelihood_role": 1,
+          "rollout_role": 0
+        },
+        "dan11": {
+          "worlds": 64,
+          "context_words": 8
+        },
+        "nelli15": {
+          "worlds": 128,
+          "mode": 3,
+          "roles": [
+            0,
+            2
+          ],
+          "role_files": [
+            "vrpo1_actor_0504.f32",
+            "vrpo4sym_v1.f32"
+          ]
+        },
+        "heidi15": {
+          "worlds": 64,
+          "mode": 5,
+          "roles": [
+            0,
+            2
+          ],
+          "inference": 4,
+          "role_files": [
+            "vrpo4sym_small_v1.f32",
+            "vrpo4sym_v1.f32"
+          ]
+        },
+        "nelli16": {
+          "worlds": 64,
+          "mode": 8,
+          "roles": [
+            0,
+            2
+          ],
+          "inference": 4,
+          "context_words": 9,
+          "role_files": [
+            "vrpo4sym_small_v1.f32",
+            "vrpo4sym_v1.f32"
+          ]
+        },
+        "heidi16": {
+          "worlds": 64,
+          "mode": 7,
+          "roles": [
+            0,
+            2
+          ],
+          "inference": 4,
+          "role_files": [
+            "vrpo4sym_small_v1.f32",
+            "vrpo4sym_v1.f32"
+          ]
+        }
+      },
+      "qualification": "audit_deliverables/tuppi_heidi16_release_20261130/release (host Mac checks)",
+      "scope": "Adds Heidi 1.6 and Nelli 1.6 (new games); earlier bots unchanged on fixtures"
+    },
+    "bots": {
+      "nelli11": {
+        "worlds": 128,
+        "mode": 3,
+        "roles": [
+          0,
+          2
+        ]
+      },
+      "heidi12": {
+        "worlds": 1024,
+        "mode": 4,
+        "roles": [
+          0,
+          1,
+          2
+        ],
+        "inference": 8,
+        "anchor_role": 2,
+        "likelihood_role": 1,
+        "rollout_role": 0
+      },
+      "dan11": {
+        "worlds": 64,
+        "context_words": 8
+      },
+      "nelli15": {
+        "worlds": 128,
+        "mode": 3,
+        "roles": [
+          0,
+          2
+        ],
+        "role_files": [
+          "vrpo1_actor_0504.f32",
+          "vrpo4sym_v1.f32"
+        ]
+      },
+      "heidi15": {
+        "worlds": 64,
+        "mode": 5,
+        "roles": [
+          0,
+          2
+        ],
+        "inference": 4,
+        "role_files": [
+          "vrpo4sym_small_v1.f32",
+          "vrpo4sym_v1.f32"
+        ]
+      },
+      "nelli16": {
+        "worlds": 64,
+        "mode": 8,
+        "roles": [
+          0,
+          2
+        ],
+        "inference": 4,
+        "context_words": 9,
+        "role_files": [
+          "vrpo4sym_small_v1.f32",
+          "vrpo4sym_v1.f32"
+        ]
+      },
+      "heidi16": {
+        "worlds": 64,
+        "mode": 7,
+        "roles": [
+          0,
+          2
+        ],
+        "inference": 4,
+        "role_files": [
+          "vrpo4sym_small_v1.f32",
+          "vrpo4sym_v1.f32"
+        ]
+      },
+      "nelli17": {
+        "worlds": 64,
+        "mode": 8,
+        "roles": [
+          0,
+          2
+        ],
+        "inference": 4,
+        "context_words": 9,
+        "role_files": [
+          "vrpo4sym_small_v1.f32",
+          "vrpo4sym_p4.f32"
+        ],
+        "role_sets": {
+          "0": "sym",
+          "2": "p4"
+        }
+      }
+    },
+    "qualification": "audit_deliverables/tuppi_nelli17_release_20261201/release (host Mac checks)",
+    "scope": "Adds Nelli 1.7 (new games); earlier bots unchanged on fixtures"
+  },
+  "hosted_nelli17": {
+    "profile": "tuppi_ai_nelli17_p4sym64_v1",
+    "name": "Nelli 1.7",
+    "bot": "HostedLiteAgent(options=\"c1h_look\", model=\"p4\") = tuppi_ai.lite.LiteAgent(C1H_LOOK, MODEL_P4), server process",
+    "networks": {
+      "policy": "vrpo4sym_p4.lite.npz",
+      "look_ahead": "vrpo4sym_small_v1.lite.npz"
+    },
+    "p4_sha256": {
+      "lite": "9e53aca2d009d2009f32fdd50d4b0347e03035eebcbc1f9761633f87d25ddc07",
+      "pt_source": "cd11fcaeed054b3abf2246dbe10118adaecea17383e9b09072a474d816671703",
+      "compact_f32": "13bea625016fdbfd0a655d9b4a67263819c55d72765f48224500a8c7fc4819fd"
+    },
+    "browser_model_directory": "ai/models/compact_nelli17",
+    "model_manifest_sha256": "126e66254d90ddb02507b8df7f611093dfdba06f1e702bbbaf1001828e2fb599",
+    "showing_fix": "off (as hosted Nelli 1.6); the browser mode 8 has it on",
+    "checkpoint_schema": "tuppi.hosted.controller.lite.v3",
+    "room_record": "tuppi.server.room_record.v6",
+    "causal_confirmation": "audit_deliverables/tuppi_nelli17_release_20261201/confirm/hosted-nelli17-stage2.json"
+  },
+  "release_status": "Nelli 1.7 over 0b114ce; coordinator verifies and pushes; owner deploys"
 }

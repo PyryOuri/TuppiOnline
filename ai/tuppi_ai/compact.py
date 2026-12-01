@@ -31,6 +31,13 @@ directories for saved Heidi 1.1/1.2 tables) and Nelli 1.6 from a separate worker
 controller stays on mode 8 (TuppiProject docs/HEIDI16_SERVER.md). tb_configure turns the
 showing fix on for the worker process only, so hosted Nelli 1.6 plays as the browser and the
 research arm nelliplus_h5 do, while the server process's lite bots keep their sampling.
+
+Nelli 1.7 (owner, 1 December 2026) is Nelli 1.6 with the large network P4 (vrpo4sym_p4, 768x4,
+encoder 2) instead of vrpo4sym_v1. Its directory models/compact_nelli17
+(tools/export_compact_sym.py --anchor vrpo4sym_p4.pt --out models/compact_nelli17) is
+models/compact_sym with only role 2 replaced; CompactController(NELLI17_DIRECTORY, mode=8) is the
+browser's Nelli 1.7 (the same native mode 8). Heidi 1.6 and Nelli 1.6 keep models/compact_sym.
+The hosted server runs Nelli 1.7 as a lite bot in its own process (tuppi_ai.lite.MODEL_P4).
 """
 from __future__ import annotations
 
@@ -61,6 +68,9 @@ SYM_DIRECTORY = ROOT / "models/compact_sym"
 SYM_NETWORKS = ((0, "vrpo4sym_small_v1.f32", 256, 2, 804508),
                 (1, "vrpo3_final.f32", 512, 4, 3185820),
                 (2, "vrpo4sym_v1.f32", 768, 4, 6351516))
+#: Nelli 1.7's directory: models/compact_sym with P4 (vrpo4sym_p4) as role 2.
+NELLI17_DIRECTORY = ROOT / "models/compact_nelli17"
+NELLI17_NETWORKS = (SYM_NETWORKS[0], SYM_NETWORKS[1], (2, "vrpo4sym_p4.f32", 768, 4, 6351516))
 #: Play-inference candidates per world (tb_configure_inference) by mode family.
 SYM_INFERENCE = 4
 #: tb_configure's world count for modes 5 and 6 (64 * 26 game slots per seat, enough for
@@ -125,13 +135,19 @@ def _mode(mode, modes=MODES) -> int:
     return mode
 
 
+def _networks(directory: Path):
+    """The network layout of a look-ahead directory: compact_sym's, or Nelli 1.7's (P4 as role 2)."""
+    files = [r.get("file") for r in json.loads((Path(directory) / "models.json").read_bytes()).get("models", [])]
+    return NELLI17_NETWORKS if files == [n[1] for n in NELLI17_NETWORKS] else SYM_NETWORKS
+
+
 class CompactController:
     def __init__(self, directory: Path | None = None, mode: int = 2):
         self.modes = SYM_MODES if type(mode) is int and mode in SYM_MODES else MODES
         mode = _mode(mode, self.modes)
         sym = self.modes == SYM_MODES
         directory = (SYM_DIRECTORY if sym else ROOT / "models/compact") if directory is None else Path(directory)
-        identity = model_identity(directory, SYM_NETWORKS if sym else NETWORKS)
+        identity = model_identity(directory, _networks(directory) if sym else NETWORKS)
         self.model_sha256 = identity["sha256"]
         self.lib = lib = native.lib
         lib.tb_load_model.argtypes = [C.c_int] * 6 + [C.POINTER(C.c_float)]

@@ -115,12 +115,14 @@ def _verified_model_manifest(root: Path, level: str) -> dict:
         # The d1 options also read the equity table (TUPPI_HOSTED_LITE_OPTIONS).
         # Nelli 1.1 (tuppi_ai_lite_c1h_v2) plays vrpo4_final.lite.npz, Nelli 1.5
         # (tuppi_ai_lite_c1h_v3) vrpo4sym_v1.lite.npz and Nelli 1.6 also its
-        # look-ahead's vrpo4sym_small_v1.lite.npz, so every lite package lists and
-        # verifies them all: no network is loaded unverified.
+        # look-ahead's vrpo4sym_small_v1.lite.npz, Nelli 1.7 (tuppi_ai_nelli17_p4sym64_v1)
+        # vrpo4sym_p4.lite.npz, so every lite package lists and verifies them all: no
+        # network is loaded unverified.
         from .hosted_bot import lite_options
         path = lite
         names = set(json.loads(lite.read_text()))
-        networks = {"vrpo3_final.lite.npz", "vrpo4_final.lite.npz", "vrpo4sym_v1.lite.npz", "vrpo4sym_small_v1.lite.npz"}
+        networks = {"vrpo3_final.lite.npz", "vrpo4_final.lite.npz", "vrpo4sym_v1.lite.npz", "vrpo4sym_small_v1.lite.npz",
+                    "vrpo4sym_p4.lite.npz"}
         expected = networks | {"equity_incumbent.json"} if (
             lite_options() != "off" or "equity_incumbent.json" in names) else networks
     else:
@@ -128,7 +130,8 @@ def _verified_model_manifest(root: Path, level: str) -> dict:
             raise RuntimeError("this runtime contains only the lite bot; use the full image for TUPPI_HOSTED_BOT_LEVEL=full")
         path = full
         expected = {"vrpo1_actor_0504.pt", "vrpo3_final.pt", "equity_incumbent.json", "vrpo3_final.lite.npz",
-                    "vrpo4_final.pt", "vrpo4_final.lite.npz", "vrpo4sym_v1.lite.npz", "vrpo4sym_small_v1.lite.npz"}
+                    "vrpo4_final.pt", "vrpo4_final.lite.npz", "vrpo4sym_v1.lite.npz", "vrpo4sym_small_v1.lite.npz",
+                    "vrpo4sym_p4.lite.npz"}
     manifest = json.loads(path.read_text())
     if type(manifest) is not dict or set(manifest) != expected:
         raise RuntimeError("hosted model manifest fields are invalid")
@@ -163,15 +166,16 @@ def verify_bot_identity(level: str = "full") -> dict:
 
 
 def bot_options(identity: dict) -> list[dict]:
-    """The bots new rooms may choose. Nelli 1.0-1.5 and Heidi 1.1-1.5 are no
-    longer offered; rooms that chose them keep them (match_runner.py). Nelli 1.6
-    is a lite bot of this process; Heidi 1.6 needs the hosted compact worker
+    """The bots new rooms may choose. Nelli 1.0-1.6 and Heidi 1.1-1.5 are no
+    longer offered; rooms that chose them keep them (match_runner.py). Nelli 1.7
+    (Nelli 1.6 with the P4 network, since 1 December 2026) is a lite bot of this
+    process; Heidi 1.6 needs the hosted compact worker
     (TUPPI_HOSTED_HEIDI10=1, the identity's ``heidi16`` entry), which serves every
     search profile one table at a time."""
-    from .match_runner import BOT_DISPLAY_NAMES, HEIDI16_PROFILE_KEY, NELLI16_PROFILE_KEY, TUPPI_AI_PROFILE_KEY, DAN11_PROFILE_KEY
+    from .match_runner import BOT_DISPLAY_NAMES, HEIDI16_PROFILE_KEY, NELLI17_PROFILE_KEY, TUPPI_AI_PROFILE_KEY, DAN11_PROFILE_KEY
     if identity.get("level") != "lite":
         return []
-    return ([{"profile": key, "name": BOT_DISPLAY_NAMES[key]} for key in (TUPPI_AI_PROFILE_KEY, NELLI16_PROFILE_KEY)] +
+    return ([{"profile": key, "name": BOT_DISPLAY_NAMES[key]} for key in (TUPPI_AI_PROFILE_KEY, NELLI17_PROFILE_KEY)] +
             ([{"profile": HEIDI16_PROFILE_KEY, "name": BOT_DISPLAY_NAMES[HEIDI16_PROFILE_KEY], "max_active_tables": 1}]
              if identity.get("heidi16") else []) +
             ([{"profile": DAN11_PROFILE_KEY, "name": BOT_DISPLAY_NAMES[DAN11_PROFILE_KEY]}]

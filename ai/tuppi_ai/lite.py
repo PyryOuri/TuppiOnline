@@ -38,7 +38,12 @@ cards, play-outs and play inference by the small network ``MODEL_SYM_SMALL``,
 the agent's network ranking the cards) and plays its card when it differs from
 the network's; otherwise C1H decides as before. The look-ahead draws from a
 fourth cursor, ``look_rng``. Native controller mode 8 is the same bot (the same
-C function), for the browser. Use it with ``model=MODEL_SYM``.
+C function), for the browser. Nelli 1.6 is ``LiteAgent(options=C1H_LOOK, model=MODEL_SYM)``.
+
+Nelli 1.7 (owner, 1 December 2026) is Nelli 1.6 with the large network P4
+(``MODEL_P4``, vrpo4sym_p4: the Colab bundle's P4 best actor, 768x4, encoder 2):
+``LiteAgent(options=C1H_LOOK, model=MODEL_P4)``. The look-ahead's small network, the
+options and the cursors are Nelli 1.6's (``NELLI_PROFILES``). Heidi 1.6 keeps vrpo4sym_v1.
 """
 from __future__ import annotations
 
@@ -62,6 +67,9 @@ MODEL_SYM = ROOT / "models" / "vrpo4sym_v1.lite.npz"
 #: The small suit-symmetric network vrpo4sym_small_v1 (256x2): the look-ahead's play-outs
 #: and play-inference likelihood (Heidi 1.5's role 0; LiteOptions.look).
 MODEL_SYM_SMALL = ROOT / "models" / "vrpo4sym_small_v1.lite.npz"
+#: P4 (vrpo4sym_p4, 768x4, encoder 2; TuppiExplore Colab bundle 2026-11-29 part P4 best actor),
+#: exported by tools/export_lite_model.py: Nelli 1.7's network (NELLI_PROFILES).
+MODEL_P4 = ROOT / "models" / "vrpo4sym_p4.lite.npz"
 #: LiteOptions.look's worlds and maximum candidates (game slots = their product).
 LOOK_WORLDS, LOOK_CANDIDATES = 64, 4
 EQUITY = ROOT / "models" / "equity_incumbent.json"
@@ -99,6 +107,9 @@ C1H = LiteOptions(net=True, human_aware=True)
 D1 = LiteOptions(net=True, sooli_need=2)
 #: RC1 v2 (with model=MODEL_SYM): C1H plus the endgame look-ahead (native mode 8).
 C1H_LOOK = LiteOptions(net=True, human_aware=True, look=True)
+#: The released look-ahead Nelli bots: (options, network). Nelli 1.7 differs from Nelli 1.6
+#: only in its network (tests/test_nelli17.py).
+NELLI_PROFILES = {"nelli16": (C1H_LOOK, MODEL_SYM), "nelli17": (C1H_LOOK, MODEL_P4)}
 
 _P = C.POINTER
 native.lib.tc_lite_net_applies.argtypes = [_P(native.TcObs), C.c_int, C.c_int]

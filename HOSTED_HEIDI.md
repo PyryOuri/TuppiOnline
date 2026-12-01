@@ -170,3 +170,17 @@ rooms keep their bot and name; earlier browser runtimes stay served byte-identic
 docs `HEIDI16_SERVER.md` (TuppiProject 5815066). The Docker build runs
 `qualify_compact.py --mode 7` and `--mode 8` and `qualify_heidi.py` (incl. hosted Nelli 1.6) in the final
 filesystem.
+
+## Nelli 1.7 (1 December 2026)
+
+New rooms are offered Nelli 1.7 (profile `tuppi_ai_nelli17_p4sym64_v1`) instead of Nelli 1.6: Nelli 1.6 with the
+large network P4 (`ai/models/vrpo4sym_p4.lite.npz`, `LiteAgent(C1H_LOOK, MODEL_P4)`), a lite bot of the server
+process with the showing fix off like Nelli 1.6, on the one lite thread; the same lite.v3 checkpoint and room
+record v6 (the profile key names the network). The browser offers it locally (bot id `nelli17`: controller
+mode 8 with the "p4" role-2 record, runtime `90b42ca7...`). Heidi 1.6 is unchanged. Saved Nelli 1.6 rooms
+and games keep Nelli 1.6; earlier browser runtimes stay served byte-identical. A 4,096-deal duplicate of hosted
+Nelli 1.7 against hosted Nelli 1.6 confirmed its gain before release
+(audit_deliverables/tuppi_nelli17_release_20261201/RELEASE.md). A server older than this release refuses Nelli 1.7
+rooms, so finish or close them before a rollback. Details: engine docs `NELLI17_SERVER.md` (TuppiProject
+268cfca). The Docker build also runs `qualify_compact.py --mode 8` on
+`compact-reference-nelli17.json` (models/compact_nelli17) and `qualify_heidi.py` checks hosted Nelli 1.7.
