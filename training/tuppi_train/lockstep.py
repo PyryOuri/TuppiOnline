@@ -25,6 +25,7 @@ import time
 import numpy as np
 
 from . import tn
+from .device import forward_batch_size
 from tuppi_ai import native
 
 lib = tn.lib
@@ -279,7 +280,7 @@ class _TorchChooser:
         from tuppi_ai.value import _unpack
         self.torch, self.unpack = torch, _unpack
         self.net, self.device = net, torch.device(device)
-        self.chunk = min(chunk, getattr(net, "forward_batch_size", None) or chunk)
+        self.chunk = min(chunk, forward_batch_size(net, self.device) or chunk)
         self.dim = native.feature_dim(encoder)
         self.amp = amp   # autocast dtype of the forward pass, or None for float32
 

@@ -41,7 +41,7 @@ class _EncoderLayer(nn.Module):
 class Cardformer(nn.Module):
     """One token per card ID, followed by a context token. Encoder 2 only."""
 
-    forward_batch_size = 512  # cap activations and attention workspace on rollout and PPO paths
+    forward_batch_size = 512  # portable cap for callers without a device-specific limit
 
     def __init__(self, width: int = 256, blocks: int = 4, heads: int = 8, encoder: int = 2):
         super().__init__()
@@ -69,6 +69,23 @@ class Cardformer(nn.Module):
         self.norm = nn.LayerNorm(width)
         self.play_out = nn.Linear(width, 1)
         self.show_out = nn.Linear(width, native.NUM_ACTIONS - 52)
+
+    def batch_limit(self, dev: torch.device, *, training: bool = False) -> int:
+        if dev.type != "cuda":
+            return self.forward_batch_size
+        # Budget for fp32 activations and unfused attention. Backward retains
+        # intermediates from every layer plus space for their gradients.
+        tokens = 53
+        channels = tokens * self.config["width"]
+        attention = self.config["heads"] * tokens ** 2
+        memory = torch.cuda.get_device_properties(dev).total_memory
+        if training:
+            bytes_per_row = 4 * len(self.blocks) * (16 * channels + 2 * attention)
+            rows = min(4096, memory // (4 * bytes_per_row))
+        else:
+            bytes_per_row = 4 * (8 * channels + 2 * attention)
+            rows = min(8192, memory // (6 * bytes_per_row))
+        return 2 ** (max(1, rows).bit_length() - 1)
 
     def forward(self, x):
         x = x.float()

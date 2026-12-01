@@ -36,7 +36,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from . import MODELS
+from . import MODELS, device
 from tuppi_ai import native
 
 #: new suit of each old suit, for the four colour-preserving relabellings (the first is the identity)
@@ -149,6 +149,10 @@ class Symmetric(nn.Module):
                              persistent=False)
         self.register_buffer("back", torch.from_numpy(np.stack([action_perm(ALL_PERMS[v]) for v in used])),
                              persistent=False)
+
+    def batch_limit(self, dev: torch.device, *, training: bool = False) -> int | None:
+        limit = device.forward_batch_size(self.net, dev, training=training)
+        return max(1, limit // self.group) if limit else None
 
     def view_logits(self, x: torch.Tensor, views=None) -> torch.Tensor:
         """[views, rows, 156]: each view's logits, indexed by the original action ids."""

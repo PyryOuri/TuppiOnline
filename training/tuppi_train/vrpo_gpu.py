@@ -128,7 +128,8 @@ class Learner:
                 raise ValueError("init actor does not match actor_config")
         else:
             self.actor = arch.build(model_config or {}).to(self.dev)
-        self.actor_batch = getattr(self.actor, "forward_batch_size", None)
+        self.actor_batch = device.forward_batch_size(self.actor, self.dev, training=True)
+        self.actor_inference_batch = device.forward_batch_size(self.actor, self.dev)
         if cfg.collector == "native" and not isinstance(self.actor, qmodel.QNet):
             raise ValueError("the native MLP collector requires QNet; use collector='lockstep'")
         if cfg.sooli_play not in ("solver", "heuristic") or cfg.eval_sooli_play not in ("solver", "heuristic"):
@@ -322,32 +323,51 @@ class Learner:
             m = _unpack(maskp[idx], native.NUM_ACTIONS).bool()
             return x, xc, m
 
+        actor_batch = self.actor_batch
         # advantages and critic targets from the current critic and actor (fixed for this batch)
         with torch.no_grad():
             qa, v = torch.zeros(n, device=dev), torch.zeros(n, device=dev)
-            ent_sum = 0.0
+            ent_sum = 0.0 if actor_batch is None else torch.zeros((), device=dev)
             recompute = cfg.recompute_logp or self.amp is not None
             logp_l = torch.zeros(n, device=dev) if recompute else None
-            forward_batch = self.actor_batch or 65536
-            for i in range(0, n, forward_batch):
-                sl = torch.arange(i, min(i + forward_batch, n), device=dev)
+            choice = torch.zeros(n, dtype=torch.bool, device=dev)
+            for i in range(0, n, 65536):
+                end = min(i + 65536, n)
+                sl = torch.arange(i, end, device=dev) if actor_batch is None else slice(i, end)
                 x, xc, m = batch(sl)
                 q = self._run(self.critic, xc)
-                a_logits = self._run(self.actor, x).masked_fill(~m, -1e9) / cfg.temperature
-                pi = torch.softmax(a_logits, 1)
-                if recompute:
-                    logp_l[sl] = torch.log_softmax(a_logits, 1).gather(1, action[sl, None])[:, 0]
                 qa[sl] = q.gather(1, action[sl, None])[:, 0]
-                v[sl] = (pi * q.masked_fill(~m, 0.0)).sum(1)
-                ent_sum += float(-(pi * torch.log(pi.clamp(min=1e-12))).sum())
+                if actor_batch is None:
+                    a_logits = self._run(self.actor, x).masked_fill(~m, -1e9) / cfg.temperature
+                    pi = torch.softmax(a_logits, 1)
+                    if recompute:
+                        logp_l[sl] = torch.log_softmax(a_logits, 1).gather(1, action[sl, None])[:, 0]
+                    v[sl] = (pi * q.masked_fill(~m, 0.0)).sum(1)
+                    ent_sum += float(-(pi * torch.log(pi.clamp(min=1e-12))).sum())
+                else:
+                    choice[sl] = m.sum(1) > 1
+                    chunk = self.actor_inference_batch or actor_batch
+                    for j in range(0, end - i, chunk):
+                        sub = slice(j, min(j + chunk, end - i))
+                        dest = slice(i + sub.start, i + sub.stop)
+                        legal = m[sub]
+                        logits = self._run(self.actor, x[sub]).masked_fill(~legal, -1e9) / cfg.temperature
+                        if recompute:
+                            logp = logits.log_softmax(1)
+                            logp_l[dest] = logp.gather(1, action[dest, None])[:, 0]
+                            pi = logp.exp()
+                        else:
+                            pi = logits.softmax(1)
+                        v[dest] = (pi * q[sub].masked_fill(~legal, 0.0)).sum(1)
+                        ent_sum -= (pi * pi.clamp(min=1e-12).log()).sum()
             G, delta = trace(qa, v, team, reward, index, cfg.lam)
             q_target = qa + G
             adv = qa - v + G
             ev = float(1.0 - (q_target - qa).var() / q_target.var().clamp(min=1e-12))
-            choice = torch.zeros(n, dtype=torch.bool, device=dev)
-            for i in range(0, n, 65536):
-                sl = torch.arange(i, min(i + 65536, n), device=dev)
-                choice[sl] = _unpack(maskp[sl], native.NUM_ACTIONS).sum(1) > 1
+            if actor_batch is None:
+                for i in range(0, n, 65536):
+                    sl = torch.arange(i, min(i + 65536, n), device=dev)
+                    choice[sl] = _unpack(maskp[sl], native.NUM_ACTIONS).sum(1) > 1
             # The critic against the deal's actual outcome from the actor's side: rollouts the
             # critic has not been trained on, and a target that does not involve the critic.
             mc = torch.where(team == 0, reward[deal], -reward[deal])
@@ -365,11 +385,16 @@ class Learner:
             perm = torch.randperm(n, device=dev)
             for i in range(0, n, cfg.minibatch):
                 idx = perm[i:i + cfg.minibatch]
-                _, xc, _ = batch(idx)
+                if actor_batch is None:
+                    _, xc, _ = batch(idx)
+                else:
+                    xc = torch.cat([_unpack(feat[idx], self.dim), _unpack(hid[idx], HIDDEN_BITS)], 1)
                 pred = self._run(self.c_fwd, xc).gather(1, action[idx, None])[:, 0]
                 loss = 0.5 * ((pred - q_target[idx]) ** 2).mean()
                 self._apply(loss, self.opt_c, self.scale_c, self.critic)
-                closs.append(float(loss.detach()))
+                closs.append(float(loss.detach()) if actor_batch is None else loss.detach())
+        if actor_batch is not None and closs:
+            closs = torch.stack(closs[-10:]).tolist()
         # actor (after the critic warm-up)
         stats = {"kl": None, "clip_frac": None, "epochs": 0, "lr_actor": None}
         if train_actor:
@@ -382,7 +407,7 @@ class Learner:
                 kls, clips = [], []
                 for i in range(0, n, cfg.minibatch):
                     idx = perm[i:i + cfg.minibatch]
-                    if self.actor_batch is None or len(idx) <= self.actor_batch:
+                    if actor_batch is None:
                         x, _, m = batch(idx)
                         loss, kl, clip = self._actor_loss(x, m, action[idx], logp_b[idx], a_norm[idx])
                         self._apply(loss, self.opt_a, self.scale_a, self.actor)
@@ -390,16 +415,19 @@ class Learner:
                         # Keep the same PPO minibatch and optimizer cadence with bounded activations.
                         self.opt_a.zero_grad(set_to_none=True)
                         kl, clip = torch.zeros(2, device=dev)
-                        for sub in idx.split(self.actor_batch):
-                            x, _, m = batch(sub)
+                        for sub in idx.split(actor_batch):
+                            x = _unpack(feat[sub], self.dim)
+                            m = _unpack(maskp[sub], native.NUM_ACTIONS).bool()
                             loss, sub_kl, sub_clip = self._actor_loss(x, m, action[sub], logp_b[sub], a_norm[sub])
                             weight = len(sub) / len(idx)
                             self.scale_a.scale(loss * weight).backward()
                             kl += sub_kl * weight
                             clip += sub_clip * weight
                         self._step_grad(self.opt_a, self.scale_a, self.actor)
-                    kls.append(float(kl))
-                    clips.append(float(clip))
+                    kls.append(float(kl) if actor_batch is None else kl)
+                    clips.append(float(clip) if actor_batch is None else clip)
+                if actor_batch is not None:
+                    kls, clips = torch.stack((torch.stack(kls), torch.stack(clips))).tolist()
                 stats = {"kl": float(np.mean(kls)), "clip_frac": float(np.mean(clips)), "epochs": epoch + 1,
                          "lr_actor": lr}
                 if stats["kl"] > cfg.max_kl:
@@ -414,7 +442,7 @@ class Learner:
                 "critic_loss": float(np.mean(closs[-10:])) / SCALE ** 2,
                 "mean_abs_delta": float(delta.abs().mean()) / SCALE, "adv_std": float(adv.std()) / SCALE,
                 "critic_ev": ev, "critic_mc_mse": mc_mse, "critic_mc_ev": mc_ev,
-                "choice_share": float(choice.float().mean()), "entropy": ent_sum / n, "warmup": self.warm,
+                "choice_share": float(choice.float().mean()), "entropy": float(ent_sum) / n, "warmup": self.warm,
                 "logp_shift": logp_shift, **stats}
 
     def _warmup_step(self, mc_mse: float) -> bool:
@@ -492,6 +520,9 @@ class Learner:
     # ------------------------------------------------------------ iteration
     def iterate(self) -> dict:
         cfg = self.cfg
+        measure_compute = cfg.lr_clock == "counted_gpu_seconds" or self.actor_batch is not None
+        if measure_compute:
+            device.synchronize(self.dev)
         t0 = time.perf_counter()
         timing: dict = {}
         d = self.collect(timing)
@@ -499,6 +530,8 @@ class Learner:
         row = self.update(d)
         device.synchronize(self.dev)
         self.counted_gpu_seconds += time.perf_counter() - t0
+        if measure_compute:
+            row["counted_gpu_seconds"] = self.counted_gpu_seconds
         row["rollout_s"] = round(t_roll, 2)
         if timing:
             row["rollout_split"] = {k: round(float(timing[k]), 2) for k in ("choose", "sooli", "encode")}

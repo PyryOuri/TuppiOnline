@@ -1,5 +1,6 @@
 """CPU coverage of the architecture experiment through the native lockstep engine."""
 
+from dataclasses import replace
 import json
 import math
 
@@ -8,6 +9,7 @@ import pytest
 import torch
 
 from tuppi_ai import model as qmodel, native
+from tuppi_ai.value import VNet
 from tuppi_train import MODELS, arch, arch_distill, checkpoint, symmetry, vrpo_gpu
 
 CPU = torch.device("cpu")
@@ -82,8 +84,14 @@ def test_learner_cardformer_lockstep_resume_and_exports(tmp_path, monkeypatch):
                           warmup_max=0, eval_base=2, milestone_every=1, eval_sooli_play="heuristic",
                           sooli_play="heuristic", ema_decay=0.9, recompute_logp=True)
     run = vrpo_gpu.Learner(cfg, tmp_path, CPU)
+    critic_batches = []
+    hook = run.critic.register_forward_pre_hook(lambda module, args: critic_batches.append(len(args[0])))
     rolled = run.iterate()
+    hook.remove()
+    assert critic_batches[0] == rolled["rows"] > run.actor_batch
+    assert max(critic_batches[1:]) == cfg.minibatch
     assert rolled["epochs"] == 1 and math.isfinite(rolled["kl"]) and math.isfinite(rolled["critic_loss"])
+    assert rolled["counted_gpu_seconds"] == run.counted_gpu_seconds
     assert 0 < run.counted_gpu_seconds <= run.seconds
     run.save()
     last = run.iterate()
@@ -140,7 +148,19 @@ def test_distiller_fresh_split_and_resume(student, tmp_path, monkeypatch):
     same = arch_distill.fit(config, out, CPU, max_counted_gpu_seconds=paused["counted_gpu_seconds"])
     assert same == paused
 
-    resumed = arch_distill.fit(config, out, CPU)
+    alternate_path = tmp_path / "teacher_alias.pt"
+    alternate_path.symlink_to(teacher_path)
+    resumed_config = replace(config, teacher=str(alternate_path), student=arch.model_config(student), save_steps=1)
+    resumed_run = arch_distill.Distiller(resumed_config, out, CPU)
+    assert saved["chunk_data"] is not None
+    collect = resumed_run._collect
+
+    def heldout_only(games, seed, limit=None):
+        assert seed == resumed_run.manifest["heldout_seed"]
+        return collect(games, seed, limit)
+
+    monkeypatch.setattr(resumed_run, "_collect", heldout_only)
+    resumed = resumed_run.run()
     full_out = tmp_path / "uninterrupted"
     full = arch_distill.fit(config, full_out, CPU)
     assert resumed["complete"] and resumed["steps"] == 4
@@ -164,3 +184,50 @@ def test_distiller_compresses_cardformer_and_meets_decision_target(tmp_path):
     assert report["complete"] and report["decisions"] == 53
     assert 0 < report["training_rows"] <= report["decisions"]
     assert math.isfinite(report["heldout_kl"]) and 0 <= report["argmax_agreement"] <= 1
+
+
+def test_distiller_samples_final_chunk_with_aligned_targets(tmp_path, monkeypatch):
+    teacher_path = tmp_path / "teacher.pt"
+    qmodel.save(arch.build(ARMS[0]), teacher_path)
+    cfg = arch_distill.Config(str(teacher_path), student=ARMS[0])
+    run = arch_distill.Distiller(cfg, tmp_path / "distill", CPU)
+    feat = np.arange(20, dtype=np.uint8).reshape(-1, 1)
+    legal = np.zeros((len(feat), native.NUM_ACTIONS), dtype=bool)
+    legal[:, 0] = True
+    legal[::2, 1] = True
+    mask = np.packbits(legal, axis=1)
+
+    def rollouts(env, choose, *args):
+        choose.targets.append(torch.arange(0, len(feat), 2)[:, None].expand(-1, native.NUM_ACTIONS))
+        return dict(feat=feat, mask=mask)
+
+    monkeypatch.setattr(arch_distill.lockstep, "rollouts", rollouts)
+    size, (features, masks, targets) = run._collect(1, seed=3, limit=8)
+    assert size == 8 and features.max() >= size
+    assert np.array_equal(masks, mask[features[:, 0]])
+    assert np.array_equal(targets[:, 0].numpy(), features[:, 0])
+
+
+def test_distiller_restores_offer_model_on_success_and_error(tmp_path, monkeypatch):
+    teacher_path = tmp_path / "teacher.pt"
+    qmodel.save(arch.build(ARMS[0]), teacher_path)
+    run = arch_distill.Distiller(arch_distill.Config(str(teacher_path)), tmp_path / "distill", CPU)
+    assert run.amp is None
+    dim = native.feature_dim(1)
+    active = native.Mlp(VNet(8, 1, in_dim=dim), in_dim=dim, out_dim=1)
+    previous = native._offer_model
+    native.set_offer_model(active)
+    try:
+        run.run(max_steps=0)
+        assert native._offer_model is active
+
+        def fail(*args):
+            assert native._offer_model is None
+            raise RuntimeError("interrupted collection")
+
+        monkeypatch.setattr(run, "_collect", fail)
+        with pytest.raises(RuntimeError, match="interrupted collection"):
+            run.run()
+        assert native._offer_model is active
+    finally:
+        native.set_offer_model(previous)

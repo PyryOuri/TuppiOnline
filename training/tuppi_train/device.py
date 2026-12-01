@@ -40,6 +40,14 @@ def synchronize(dev: torch.device) -> None:
         torch.mps.synchronize()
 
 
+def forward_batch_size(net, dev: torch.device, *, training: bool = False) -> int | None:
+    """A network's optional device-specific limit, otherwise its portable limit."""
+    limit = getattr(net, "batch_limit", None)
+    if limit is not None:
+        return limit(dev, training=training)
+    return getattr(net, "forward_batch_size", None)
+
+
 def adamw(params, lr: float, weight_decay: float, dev: torch.device) -> torch.optim.AdamW:
     return torch.optim.AdamW(params, lr=lr, weight_decay=weight_decay, fused=dev.type in ("cuda", "mps"))
 
