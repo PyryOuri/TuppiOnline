@@ -18,3 +18,11 @@ Allow about 8–10 hours on an A100. An L4 can take about 1.7 times as long. Adj
 If smoke fails, fix the error and rerun it before starting any full part. If another part fails or reaches its deadline, rerun that cell to continue from Drive. To skip it on a new Run all, untick its `RUN_P*` flag in Settings. Run P4 and P5 with the same budget and offer model for the paired comparison.
 
 Run **Summary** after the parts you want. Send the whole `MyDrive/tuppi_training/runs/bundle_20261129` directory back to the Mac, including `SUMMARY.json`, the per-part results and the checkpoints. For the score-dependent equity fit, use the exported `table` field directly or call `tuppi_train.equity_refit.load_table()` to pass it to `native.Env`. The release Python `Equity.load()` reconstructs the stationary model from the `model` field.
+
+## P4X Colab bundle · 1 December 2026
+
+Once `bundle/colab-20261201` is available on GitHub, open `training/colab/tuppi_bundle_20261201.ipynb` in Colab, choose an **A100 GPU**, and run all cells. Use the same Drive and `GH_TOKEN` setup as above. Keep the P4 iteration-302 checkpoint slots and `best_actor.pt` under `MyDrive/tuppi_training/runs/bundle_20261129/p4/`. The notebook also needs the original parent in `runs/sym_preflight_v1/best_student.pt` and the P4 offer model in `offer/offer_model.pt`.
+
+Allow about 1.3–1.8 A100 GPU-hours. Smoke must pass before training. If training or screening is interrupted or reaches its wall-clock allowance, rerun that cell to resume, increasing the per-cell allowance if needed. The training limit stays at one additional counted hour across sessions. A provenance mismatch stops the screen. Restore the inputs recorded in the seed manifest or move the conflicting cache aside and rerun with the original inputs. Use one Colab session per run directory.
+
+Run **Summary** and return `MyDrive/tuppi_training/runs/bundle_20261201/` to the Mac. The summary rebuilds from the current part result and the completed paired chunks. See [the P4X bundle notes](BUNDLE_20261201.md) for the decision rule and files.

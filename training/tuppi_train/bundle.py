@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes as C
+import hashlib
 import json
 import math
 import time
@@ -27,6 +28,24 @@ def read_json(path):
     return json.loads(path.read_text()) if path.exists() else None
 
 
+def sha256(path):
+    with open(path, "rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def chunk_provenance(hashes, mode, start, n, seed):
+    return dict(**hashes, seed=seed + start, n=n,
+                score_seed=seed + start + 1 if mode == "weighted" else None)
+
+
+def check_chunk(path, data, provenance, mode):
+    n = provenance["n"]
+    if data.get("provenance") != provenance:
+        raise ValueError(f"{path}: screen chunk provenance differs; move the conflicting cache aside to rescreen")
+    if len(data["values"]) != n or (mode == "matches" and len(data["lengths"]) != 2 * n):
+        raise ValueError(f"{path}: screen chunk has an unexpected sample count")
+
+
 def save_net(net, path, iteration):
     checkpoint.atomic_save(dict(config=net.config, state=net.state_dict(), iteration=iteration), path)
 
@@ -42,14 +61,18 @@ class Bundle:
         self.visits = lockstep.ScoreVisits(VISITS)
         self.table = Equity.load(EQUITY).table
 
-    def _screen(self, actor, out, until):
+    def _screen(self, actor, out, until, *, seeds=None):
         """Store each screen chunk so an interrupted screen can finish on resume."""
         native.set_offer_model(None)
+        hashes = dict(actor_sha256=sha256(actor), parent_sha256=sha256(self.parent))
         a, b = (symmetry.load_net(str(path), self.dev) for path in (actor, self.parent))
+        if hashes != dict(actor_sha256=sha256(actor), parent_sha256=sha256(self.parent)):
+            raise ValueError("screen actor or parent changed while loading")
         if a.encoder != b.encoder:
             raise ValueError("screen network encoders differ")
         ca, cb = (lockstep.TorchGreedy(net, self.dev, a.encoder) for net in (a, b))
         out.mkdir(parents=True, exist_ok=True)
+        seeds = seeds or dict(zero=DUP_SEED, weighted=DUP_SEED, matches=MATCH_SEED)
         result = {}
         for mode, size in (("zero", self.base), ("weighted", self.base), ("matches", self.pairs)):
             is_match = mode == "matches"
@@ -61,18 +84,21 @@ class Bundle:
                 n = min(self.chunk, size - start)
                 path = out / f"{mode}_{start:06d}.json"
                 data = read_json(path)
-                if data is None:
+                provenance = chunk_provenance(hashes, mode, start, n, seeds[mode])
+                if data is not None and "provenance" in data:
+                    check_chunk(path, data, provenance, mode)
+                else:  # regenerate legacy chunks when resuming an incomplete screen
                     if time.monotonic() >= until:
                         return dict(complete=False, **result)
                     if is_match:
-                        played = matches.play_matches(env, ca, cb, n, MATCH_SEED + start, encoder=a.encoder)
+                        played = matches.play_matches(env, ca, cb, n, provenance["seed"], encoder=a.encoder)
                         data = dict(values=(played["a_wins"] / 2).tolist(), lengths=played["deals"].tolist())
                     else:
-                        score = self.visits.duplicate_scores(n, DUP_SEED + start + 1) if mode == "weighted" else (0, 0)
-                        v = lockstep.duplicate_eval(env, ca, cb, n, 3, C.c_uint64(DUP_SEED + start),
+                        score = self.visits.duplicate_scores(n, provenance["score_seed"]) if mode == "weighted" else (0, 0)
+                        v = lockstep.duplicate_eval(env, ca, cb, n, 3, C.c_uint64(provenance["seed"]),
                                                    a.encoder, score=score)
                         data = dict(values=v.tolist())
-                    equity_refit.write_json(path, data)
+                    equity_refit.write_json(path, dict(**data, provenance=provenance))
                     print(f"{actor.name} {mode} {start + n:,}/{size:,}", flush=True)
                 values.extend(data["values"])
                 lengths.extend(data.get("lengths", []))
@@ -299,6 +325,8 @@ def main(argv=None):
                 if not previous or not previous["complete"]:
                     equity_refit.write_json(path, dict(complete=False, error=str(error)))
                 raise
+            finally:
+                summary(root)
     print(json.dumps(result, indent=2), flush=True)
     if args.part != "summary" and not result["complete"]:
         raise SystemExit(2)

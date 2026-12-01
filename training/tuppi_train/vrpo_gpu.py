@@ -182,6 +182,7 @@ class Learner:
         self.best = {"mean": None, "iteration": None}
         self.stopped = ""
         self.seconds = 0.0                  # training time over all sessions
+        self.last_row = None
         self.store = checkpoint.Rotating(self.out / "ckpt")
         self._last_save = time.time()
         if resume:
@@ -471,6 +472,7 @@ class Learner:
         row["total_s"] = round(time.perf_counter() - t0, 2)
         self.seconds += time.perf_counter() - t0
         row["hours"] = round(self.seconds / 3600, 3)
+        self.last_row = row
         self.out.mkdir(parents=True, exist_ok=True)
         with open(self.out / "log.jsonl", "a") as f:
             f.write(json.dumps(row) + "\n")
@@ -507,6 +509,7 @@ class Learner:
             "gen": self.gen.get_state() if self.gen is not None else None,
             "warm": self.warm, "actor_iters": self.actor_iters, "mc_hist": list(self.mc_hist),
             "below": self.below, "best": dict(self.best), "stopped": self.stopped, "seconds": self.seconds,
+            "last_row": self.last_row,
         }
 
     def save(self) -> Path:
@@ -517,6 +520,7 @@ class Learner:
     def _restore(self) -> bool:
         s = self.store.load()
         if s is None:
+            self._repair_log()
             return False
         if s["actor_config"] != self.actor.config or s["critic_config"] != self.critic.config:
             raise ValueError("the checkpoint's network shapes differ from this configuration")
@@ -539,12 +543,29 @@ class Learner:
         self.iteration, self.warm, self.actor_iters = s["iteration"], s["warm"], s["actor_iters"]
         self.mc_hist, self.below, self.best = list(s["mc_hist"]), s["below"], dict(s["best"])
         self.stopped, self.seconds = s["stopped"], s["seconds"]
-        log = self.out / "log.jsonl"
-        if log.exists():  # drop the rows of iterations that were lost with the session
-            rows = [line for line in log.read_text().splitlines()
-                    if line.strip() and json.loads(line)["iteration"] <= self.iteration]
-            log.write_text("".join(r + "\n" for r in rows))
+        self.last_row = s.get("last_row")
+        self._repair_log()
         return True
+
+    def _repair_log(self) -> None:
+        """Retain the latest row per committed iteration and restore the checkpoint's own row."""
+        log = self.out / "log.jsonl"
+        if not log.exists() and self.last_row is None:
+            return
+        rows = {}
+        if log.exists():
+            for line in log.read_text().splitlines():
+                try:
+                    iteration = json.loads(line)["iteration"]
+                except json.JSONDecodeError:
+                    continue  # a write may have been interrupted
+                if iteration <= self.iteration:
+                    rows[iteration] = line
+        if self.last_row is not None:
+            rows[self.last_row["iteration"]] = json.dumps(self.last_row)
+        tmp = log.with_suffix(".jsonl.tmp")
+        tmp.write_text("".join(rows[i] + "\n" for i in sorted(rows)))
+        tmp.replace(log)
 
 
 def brief(row: dict) -> str:

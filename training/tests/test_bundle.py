@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import torch
 
-from tuppi_train import bake, bundle, checkpoint, distill_reg, equity_refit, lockstep, vrpo_gpu
+from tuppi_train import bake, bundle, checkpoint, distill_reg, equity_refit, lockstep, p4x, vrpo_gpu
 from tuppi_ai import model, native
 from tuppi_ai.equity import Equity
 
@@ -149,3 +149,39 @@ def test_bundle_smoke_cpu(actor, tmp_path):
     assert summary["parts"]["smoke"]["complete"]
     contrast = json.loads((root / "smoke/SUMMARY.json").read_text())["p5_minus_p4"]
     assert contrast["ema_actor"]["matches"]["n"] == 8
+
+
+def test_p4x_smoke_cpu(actor, tmp_path):
+    p4x.main(["smoke", "--drive", str(tmp_path), "--small", actor, "--device", "cpu", "--threads", "1"])
+    root = tmp_path / p4x.ROOT
+    result = p4x.read_json(root / "smoke/result.json")
+    assert result == dict(complete=True, fork=True, constant_lr=True, resumed=True, chunk_provenance=True)
+    (root / "SUMMARY.json").write_text("{}")
+    p4x.main(["summary", "--drive", str(tmp_path)])
+    assert p4x.read_json(root / "SUMMARY.json")["parts"]["smoke"] == result
+
+
+def test_p4x_paired_bounds(tmp_path):
+    sizes = dict(zero=4, weighted=4, matches=4)
+    arms = dict(p4x="extension", p4="original")
+    equity_refit.write_json(tmp_path / "seed_manifest.json", dict(
+        seeds=p4x.SEEDS, sizes=sizes, chunk=4, parent_sha256="parent", actors=arms))
+
+    def write_chunk(arm, mode, values):
+        hashes = dict(actor_sha256=arms[arm], parent_sha256="parent")
+        provenance = bundle.chunk_provenance(hashes, mode, 0, 4, p4x.SEEDS[mode])
+        equity_refit.write_json(tmp_path / "screen" / arm / f"{mode}_000000.json",
+                               dict(values=values, provenance=provenance, lengths=[10] * 8))
+
+    reference = np.array([-.1, .1, -.1, .1])
+    for mode in ("zero", "weighted"):
+        write_chunk("p4", mode, reference.tolist())
+        write_chunk("p4x", mode, (reference + 0.001).tolist())
+    write_chunk("p4", "matches", [0, .5, .5, 1])
+    write_chunk("p4x", "matches", [.5, .5, .5, 1])
+    result = p4x.paired_contrasts(tmp_path)
+    assert result["replace_p4"]
+    assert result["p4x_minus_p4"]["weighted"]["ci95"] == pytest.approx([0.001, 0.001])
+    assert result["p4x_minus_p4"]["matches"]["mean"] == 0.125
+    write_chunk("p4x", "weighted", reference.tolist())
+    assert not p4x.paired_contrasts(tmp_path)["replace_p4"]
