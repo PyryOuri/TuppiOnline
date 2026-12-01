@@ -44,7 +44,7 @@ look-ahead cursor (docs/HEIDI16_SERVER.md).
 """
 from __future__ import annotations
 
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 import copy
 from dataclasses import asdict
@@ -85,6 +85,42 @@ _heidi_pool_lock = threading.Lock()
 _heidi_controller = None
 _dan_pool: ProcessPoolExecutor | None = None
 _dan_pool_lock = threading.Lock()
+#: The native solvers keep per-thread caches: the face-up (double-dummy) solver's
+#: transposition table and move lists (tuppi_dd_wr.c: 2**table_bits buckets of 128
+#: bytes, 2**20 by default, about 150 MB once touched), the sooli solver's and the
+#: sampler's. asyncio.to_thread spreads tables' decisions over the default
+#: executor's threads, so every thread that ran a C1H safety net or Nelli 1.6
+#: look-ahead kept its own copy: about 150 MB per thread after a match, 199 ->
+#: ~800 MB with four concurrent Nelli tables (audit_deliverables/
+#: tuppi_heidi16_release_20261130/memory). Every in-process lite decision
+#: therefore runs on one dedicated thread, and that process uses 2**16 buckets
+#: (about 9 MB). The caches only store exact bounds (and the sooli solver's
+#: budgeted first pass falls back to a full solve), so the values, actions and
+#: cursors are those of any table size and any thread; only the node count changes.
+LITE_DD_TABLE_BITS = 16
+_lite_executor: ThreadPoolExecutor | None = None
+_lite_executor_lock = threading.Lock()
+_lite_thread_ident: int | None = None
+
+
+def _initialise_lite_thread() -> None:
+    global _lite_thread_ident
+    from tuppi_ai import native
+    native.lib.tc_dd_wr_set_table_bits(LITE_DD_TABLE_BITS)
+    _lite_thread_ident = threading.get_ident()
+
+
+def lite_call(function, *args):
+    """Run an in-process lite decision on the one lite thread (see LITE_DD_TABLE_BITS)."""
+    global _lite_executor
+    if threading.get_ident() == _lite_thread_ident:
+        return function(*args)
+    with _lite_executor_lock:
+        if _lite_executor is None:
+            _lite_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tuppi-lite",
+                                                initializer=_initialise_lite_thread)
+        executor = _lite_executor
+    return executor.submit(function, *args).result()
 
 
 def dan_enabled() -> bool:
@@ -584,7 +620,7 @@ class HostedLiteAgent:
         if observation.observing_seat != self.seat:
             raise ValueError("bot observation seat mismatch")
         started = time.perf_counter()
-        action = self._agent.choose_action(observation)
+        action = lite_call(self._agent.choose_action, observation)
         if action not in observation.legal_actions:
             raise RuntimeError("hosted bot returned an illegal action")
         self.last_stats = {"decision_seconds": time.perf_counter() - started}

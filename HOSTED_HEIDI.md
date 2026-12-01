@@ -167,6 +167,6 @@ sha256) and `tuppi.hosted.controller.lite.v3` (Nelli 1.6: lite.v2 plus the look-
 records v7 (Heidi 1.6) and v6 (Nelli 1.6). A server older than this release refuses Heidi 1.6 and
 Nelli 1.6 rooms, so finish or close them before a rollback. Saved Heidi 1.1/1.2/1.5 and Nelli 1.0-1.5
 rooms keep their bot and name; earlier browser runtimes stay served byte-identical. Details: engine
-docs `HEIDI16_SERVER.md` (TuppiProject 6a69695). The Docker build runs
+docs `HEIDI16_SERVER.md` (TuppiProject 5815066). The Docker build runs
 `qualify_compact.py --mode 7` and `--mode 8` and `qualify_heidi.py` (incl. hosted Nelli 1.6) in the final
 filesystem.

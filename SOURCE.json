@@ -2,7 +2,7 @@
   "schema": "tuppi.hosted.source.v1",
   "commits": {
     "browser": "16d468385aae08b45b88e3df79d44ab282fb435c",
-    "engine": "6a69695183c4f02453fb7023518acb0b46429560",
+    "engine": "581506663123edc5da1ab45659593949b3a24b98",
     "ai": "326f59b6a5f1bf961e17b1dcf538598c1fbb15dd"
   },
   "files": [
@@ -14,7 +14,7 @@
     {
       "path": "HOSTED_HEIDI.md",
       "bytes": 11840,
-      "sha256": "3ee1f89380832250f57b6bbe7969fbee417d66008b3dd1bd7242f176c4164dd5"
+      "sha256": "f8b7e8ec675bf33fb021312299ad05f89b0f6470348ca8fcd857c1301e7ae9a0"
     },
     {
       "path": "ai/models/compact/equity.f64",
@@ -2958,8 +2958,8 @@
     },
     {
       "path": "engine/src/tuppi_server/hosted_bot.py",
-      "bytes": 27811,
-      "sha256": "336c5d8ef76527d4be11daf8c0ff22dd4b22864c9446ec8ec7c6a617ce54a1fb"
+      "bytes": 29706,
+      "sha256": "d724aaf69b84a5acc796d3253004108da33b54522cdf5e2c9773b8d1e261b1fa"
     },
     {
       "path": "engine/src/tuppi_server/hosted_site.py",
@@ -4278,7 +4278,7 @@
       "small_pt": "ef2a33652fa587be5af1b1c55de8387a11934bf799390d3663468feb05262210"
     }
   },
-  "deployment_parent": "8eb602d545f28e6d742b7dd7327bd8796c97c067",
+  "deployment_parent": "518984c8ba2e1df3132e4680c2d85c3f56820ed3",
   "browser_build": {
     "ai_commit": "326f59b6a5f1bf961e17b1dcf538598c1fbb15dd",
     "ai_worktree": "TuppiAI-heidi16-20261130",
@@ -4513,13 +4513,12 @@
     "causal_confirmation": "audit_deliverables/tuppi_heidi16_release_20261130/confirm/hosted-nelli16-stage2.json"
   },
   "release_status": "Heidi 1.6 / Nelli 1.6 over 8eb602d; coordinator verifies and pushes; owner deploys",
-  "previous_linux_image": null,
-  "linux_image": {
+  "previous_linux_image": {
     "image": "tuppi-online:heidi16-03",
     "id": "sha256:048482a83be742c1beada36028c941daf0b7e80b69bc41a4166da8abb657b242",
     "bytes": 536425866,
     "platform": "linux/amd64 (Rosetta, one-vCPU VM)",
-    "build_qualification": "Dockerfile in-image checks passed: qualify.py W128/W1024, qualify_lite (500 deals), qualify_heidi (Nelli 1.0/1.1/1.5 and hosted Nelli 1.6), qualify_compact modes 2/4/5/7/8, qualify_dan",
+    "build_qualification": "Dockerfile in-image checks passed: qualify.py W128/W1024, qualify_lite (500 deals), qualify_heidi (Nelli 1.0/1.1/1.5), qualify_compact modes 2/4/5/7/8, qualify_dan",
     "at_0.5_cpu_512mib_no_swap": {
       "direct7_max_decision_s": 2.36,
       "direct8_max_decision_s": 0.42,
@@ -4651,5 +4650,163 @@
     "attempt_error": "RuntimeError: service failed (1): d5\",\"worlds\":64},\"heidi16\":{\"inference\":4,\"max_active_tables\":1,\"models_sha256\":\"e3412a2420e15ad9221f4a04c1e2850798abc9a72fa5550873760e2dee324cd5\",\"worlds\":64},\"level",
     "not_run": "upgrade from the live image",
     "records": "/Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/linux/attempt_03"
+  },
+  "linux_image": {
+    "image": "tuppi-online:heidi16-04",
+    "id": "sha256:c7da1e0f51495b345ec76726dd4a0892438564ea7470c5d0ea0cfd2bafd4dac3",
+    "bytes": 536427393,
+    "platform": "linux/amd64 (Rosetta, one-vCPU VM)",
+    "build_qualification": "Dockerfile in-image checks passed: qualify.py W128/W1024, qualify_lite (500 deals), qualify_heidi (Nelli 1.0/1.1/1.5), qualify_compact modes 2/4/5/7/8, qualify_dan",
+    "at_0.5_cpu_512mib_no_swap": {
+      "direct7_max_decision_s": 2.49,
+      "direct8_max_decision_s": 0.48,
+      "worker7_max_decision_s": 2.5,
+      "worker4_after_mode7_max_decision_s": 41.33,
+      "cgroup_memory_peak_bytes": {
+        "direct7": 136749056,
+        "direct8": 139522048,
+        "worker7": 490991616,
+        "worker4": 536518656
+      },
+      "nelli16_timing": {
+        "c1h_look": {
+          "decisions": 338,
+          "per_deal_s": 3.5973833240002286,
+          "p50_s": 0.004026719000080448,
+          "p95_s": 0.4020242620000545,
+          "max_s": 1.0793000410000104,
+          "tricks_10_13": {
+            "n": 96,
+            "p95_s": 0.3836818319999793,
+            "max_s": 0.4684727119999934
+          }
+        },
+        "c1h": {
+          "decisions": 338,
+          "per_deal_s": 2.837634057999973,
+          "p50_s": 0.0039033529999414895,
+          "p95_s": 0.11334038899997267,
+          "max_s": 1.1902606380000407,
+          "tricks_10_13": {
+            "n": 96,
+            "p95_s": 0.04899954199993317,
+            "max_s": 1.1902606380000407
+          }
+        }
+      },
+      "oom_kill": 0
+    },
+    "service_fixture": {
+      "passed": false,
+      "memory": null,
+      "error": "Error: heidi: Huone suljettiin, koska viimeinen pelaaja poistui.\n    at NetworkSession.onStatus (file:///Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/check_hosted_heidi16_service.mjs:52:90)\n    at socket.onclose (file:///Users/pyryouri/Developer/TuppiBrowser-hei",
+      "tables": [
+        {
+          "label": "heidi",
+          "profile": "tuppi_ai_heidi16_sym64_v1",
+          "actions": 94,
+          "completedDeals": 6,
+          "turn_p50_s": 2.2808680830000085,
+          "turn_p95_s": 11.897582665999987,
+          "turn_max_s": 17.679187542,
+          "turns": 93
+        },
+        {
+          "label": "nelli-0",
+          "profile": "tuppi_ai_nelli16_sym64_v1",
+          "actions": 43,
+          "completedDeals": 3,
+          "turn_p50_s": 0.87903216599999,
+          "turn_p95_s": 6.103081666000006,
+          "turn_max_s": 11.750997625000004,
+          "turns": 42
+        },
+        {
+          "label": "nelli-1",
+          "profile": "tuppi_ai_nelli16_sym64_v1",
+          "actions": 44,
+          "completedDeals": 3,
+          "turn_p50_s": 0.8841396669999958,
+          "turn_p95_s": 6.700018666999997,
+          "turn_max_s": 11.686617459,
+          "turns": 43
+        },
+        {
+          "label": "nelli-2",
+          "profile": "tuppi_ai_nelli16_sym64_v1",
+          "actions": 71,
+          "completedDeals": 5,
+          "turn_p50_s": 0.9138782499999943,
+          "turn_p95_s": 4.966828834,
+          "turn_max_s": 10.388731124999998,
+          "turns": 70
+        },
+        {
+          "label": "nelli-3",
+          "profile": "tuppi_ai_nelli16_sym64_v1",
+          "actions": 103,
+          "completedDeals": 7,
+          "turn_p50_s": 0.8779294590000063,
+          "turn_p95_s": 4.377794792,
+          "turn_max_s": 9.605090333,
+          "turns": 102
+        },
+        {
+          "label": "tuppiai",
+          "profile": "tuppi_ai_search_v1",
+          "actions": 288,
+          "completedDeals": 20,
+          "turn_p50_s": 0.619127833000006,
+          "turn_p95_s": 3.212737083999993,
+          "turn_max_s": 11.782671459000005,
+          "turns": 287
+        },
+        {
+          "label": "nelli15",
+          "profile": "tuppi_ai_lite_c1h_v3",
+          "actions": 162,
+          "completedDeals": 11,
+          "turn_p50_s": 0.6934376249999914,
+          "turn_p95_s": 3.402028416999994,
+          "turn_max_s": 7.126196083000003,
+          "turns": 161
+        },
+        {
+          "label": "second-search",
+          "profile": "tuppi_ai_heidi16_sym64_v1",
+          "actions": 0,
+          "completedDeals": 0,
+          "turn_p50_s": 0,
+          "turn_p95_s": 0,
+          "turn_max_s": 0,
+          "turns": 0
+        }
+      ],
+      "note": "at 0.5 CPU / 512 MiB seven tables at full speed thrash (anon ~490 MB, file cache ~12 MB) on this image and equally on the live release image heidi15-01 (diagnostics release/linux/diag/service_a_*.json)"
+    },
+    "attempt_passed": false,
+    "attempt_error": "TimeoutExpired: Command '['env', 'PATH=/Users/pyryouri/Developer/audit_deliverables/tuppi_slim_lite_20261015:/usr/bin:/bin', '/Users/pyryouri/Developer/toolchains/emsdk/node/24.19.0_64bit/bin/node', '",
+    "not_run": "upgrade from the live image",
+    "records": "/Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/linux/attempt_04"
+  },
+  "server_memory_fix": {
+    "engine_commit": "5815066",
+    "cause": "per-thread native solver caches (tuppi_dd_wr.c transposition table, ~150 MB per thread at 2**20 buckets) multiplied by asyncio.to_thread executor threads running C1H / look-ahead decisions",
+    "fix": "in-process lite decisions on one dedicated thread (hosted_bot.lite_call), face-up table 2**16 buckets in the server process; decisions unchanged (4 x 338 hosted lite reference decisions replay exactly)",
+    "mac_probe_4_concurrent_nelli15_tables_mb": {
+      "before": 788,
+      "after": 194
+    },
+    "records": "audit_deliverables/tuppi_heidi16_release_20261130/memory"
+  },
+  "service_scenario_512mib": {
+    "image": "tuppi-online:heidi16-04",
+    "stage_A_seven_tables": "runs: server RSS 236-240 MB (was ~500 at 1 GiB before the fix), cgroup anon ~460 MB, peak 512 MB with page-cache reclaim, no OOM",
+    "stage_B_heidi12_switch_under_load": "Heidi 1.2 table progresses (3 moves, turn 90 s) but the other tables stall while it runs (anon 485 MB, file cache 4 MB): does not fit",
+    "stage_D_restart": "container restart with all tables restored (profiles intact); the Nelli tables had finished their matches before the restart, so continued play after restart was not exercised here (covered by server restore tests)",
+    "records": [
+      "/Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/linux/diag/service_final2_512m_full.json",
+      "/Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/linux/diag/service_final4_512m_skipB.json"
+    ]
   }
 }
