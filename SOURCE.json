@@ -4318,7 +4318,7 @@
     }
   ],
   "release": "d9e198dfd8543df94937739249593fc2124aacf386e1fe30c01606cdd54f11fc",
-  "linux_image_executed": false,
+  "linux_image_executed": true,
   "hosted_compact": {
     "profile": "tuppi_ai_heidi12_pib8_v1",
     "name": "Heidi 1.2",
@@ -4878,5 +4878,75 @@
     "room_record": "tuppi.server.room_record.v6",
     "causal_confirmation": "audit_deliverables/tuppi_nelli17_release_20261201/confirm/hosted-nelli17-stage2.json"
   },
-  "release_status": "Nelli 1.7 over 0b114ce; coordinator verifies and pushes; owner deploys"
+  "release_status": "Nelli 1.7 over 0b114ce; coordinator verifies and pushes; owner deploys",
+  "linux_image": {
+    "image": "tuppi-online:nelli17-02",
+    "id": "sha256:a07662a599e30ed3a61c9d3a065100523327b59ef681b793a7f86be752301c74",
+    "bytes": 687141269,
+    "platform": "linux/amd64 (Rosetta, one-vCPU VM)",
+    "built_from_deploy_commit": "8800e208455896d12ea6233614ff758d32434e33",
+    "build_qualification": "Dockerfile in-image checks passed: qualify.py W128/W1024, qualify_lite (500 deals), qualify_heidi (Nelli 1.0/1.1/1.5, hosted Nelli 1.6 and 1.7, 338 decisions each), qualify_compact modes 2/4/5/7/8 and mode 8 on compact_nelli17 (25 roots, value error 0.0), qualify_dan",
+    "at_0.5_cpu_512mib_no_swap": {
+      "direct7_max_decision_s": 2.21,
+      "direct8_max_decision_s": 0.47,
+      "direct8_nelli17_max_decision_s": 0.48,
+      "worker7_max_decision_s": 2.44,
+      "worker4_after_mode7_max_decision_s": 40.68,
+      "cgroup_memory_peak_bytes": {
+        "direct7": 136445952,
+        "direct8": 139755520,
+        "direct8p4": 154824704,
+        "worker7": 483176448,
+        "worker4": 536870912
+      },
+      "nelli17_timing": {
+        "nelli17": {
+          "decisions": 338,
+          "per_deal_s": 2.9777634538333095,
+          "p50_s": 0.0035923059999731777,
+          "p95_s": 0.2948746649999521,
+          "max_s": 1.87996624099992,
+          "tricks_10_13": {
+            "n": 96,
+            "p95_s": 0.30138182199993935,
+            "max_s": 1.2252454990000388
+          }
+        },
+        "nelli16": {
+          "decisions": 338,
+          "per_deal_s": 3.059832269999807,
+          "p50_s": 0.0034187839999049174,
+          "p95_s": 0.3320313819999683,
+          "max_s": 0.9124877499999684,
+          "tricks_10_13": {
+            "n": 96,
+            "p95_s": 0.30562694900004317,
+            "max_s": 0.3678549060000478
+          }
+        }
+      },
+      "oom_kill": 0
+    },
+    "service_512mib": {
+      "stages_A_D": {
+        "passed": true,
+        "summary": {
+          "anon": 482,
+          "file": 9,
+          "current": 496,
+          "peak": 512,
+          "oom_kill": 0
+        },
+        "report": "audit_deliverables/tuppi_nelli17_release_20261201/release/linux/diag/service_512m_skipB.json"
+      },
+      "stages_A_B_D": {
+        "passed": false,
+        "note": "stage A ran as in A+D; stage B (saved Heidi 1.2 table switched in under load) thrashed and the fixture aborted when docker exec timed out (known open case, worse than Heidi 1.6)",
+        "report": "audit_deliverables/tuppi_nelli17_release_20261201/release/linux/diag/service_512m_full.json"
+      }
+    },
+    "attempt_passed": true,
+    "not_run": "upgrade from the live image",
+    "records": "audit_deliverables/tuppi_nelli17_release_20261201/release/linux/attempt_02"
+  }
 }
