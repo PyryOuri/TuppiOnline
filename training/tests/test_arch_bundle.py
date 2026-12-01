@@ -6,6 +6,9 @@ import json
 import math
 import os
 import signal
+import subprocess
+import sys
+import threading
 import time
 from pathlib import Path
 
@@ -502,9 +505,18 @@ def test_sigterm_cooperative_pause_in_runner(small_actor, tmp_path, monkeypatch)
 
     monkeypatch.setattr(arch_bundle._BundledDistiller, "_step", step_then_sigterm)
 
+    # Plant a valid P4 training state at iteration 302 for the full-mode CLI invocation.
+    p4_state_dir = tmp_path / "p4_state"
+    arch_bundle._build_toy_p4_state(p4_state_dir, small_actor, small_actor, CPU)
+    p4_store = checkpoint.Rotating(p4_state_dir / "ckpt")
+    p4_blob = p4_store.load()
+    p4_blob["iteration"] = arch_bundle.P4_STATE_ITERATION
+    p4_store.save(p4_blob)
+
     with pytest.raises(SystemExit) as exc_info:
         arch_bundle.main([
             "distill_a0", "--drive", str(tmp_path), "--p4-best", str(small_actor),
+            "--p4-state", str(p4_state_dir),
             "--parent", str(small_actor), "--device", "cpu", "--threads", "1",
             "--allow-other-gpu",
         ])
@@ -686,6 +698,11 @@ def test_notebook_json_valid_and_compiles():
     assert "ALLOW_OTHER_GPU = False" in sources
     assert "SAVE_MINUTES = 10.0" in sources
     assert "select.select" in sources
+    assert "shell=False" in sources
+    assert "shell=True" not in sources
+    assert "P4_STATE" in sources
+    assert "--p4-state" in sources
+    assert "read_pinned_commit" in sources
     assert "smoke_rc != 0" in sources
     for part in ("smoke", "distill_a0", "distill_a1", "distill_a2",
                  "vrpo_a0", "vrpo_a1", "vrpo_a2", "screen", "decide", "compress", "summary"):
@@ -693,3 +710,674 @@ def test_notebook_json_valid_and_compiles():
     for i, cell in enumerate(nb["cells"]):
         if cell["cell_type"] == "code":
             compile("".join(cell["source"]), f"cell_{i}", "exec")
+
+
+# ------------------------------------ Task F: final review findings A-J & #4
+def test_decision_rules_finding_a_guard_stop_does_not_close_lever():
+    """Finding A: guard-stopped challenger failing Rule 1 must not return lever_closed."""
+    ref = np.array([-0.10, 0.10, -0.10, 0.10, -0.05, 0.05, -0.05, 0.05])
+    m_ref = np.array([0.0, 0.5, 0.5, 1.0, 0.0, 0.5, 0.5, 1.0])
+    p4 = _synthetic_arm(ref, ref, m_ref)
+    a0 = _synthetic_arm(ref, ref, m_ref)
+    a1_loses = _synthetic_arm(ref, ref, m_ref, dz=-0.002, dw=-0.002, dm=-0.05)
+    a2_loses = _synthetic_arm(ref, ref, m_ref, dz=-0.002, dw=-0.002, dm=-0.05)
+
+    # Review's exact example: A1 guard-stopped at 1,000 s, A2 fails parity, A1 loses to A0 -> NOT lever_closed.
+    res = arch_bundle.apply_decision_rules(
+        dict(p4=p4, a0=a0, a1=a1_loses),
+        distill_status=dict(a0="passed", a1="passed", a2="distillation failure"),
+        budget_status=dict(a0="completed_budget", a1="guard_stopped", a2="incomplete"),
+    )
+    assert res["outcome"] == "inconclusive: no challenger completed its budget"
+    assert res["lever_open"] is False
+    assert res["winner"] is None
+    assert res["completed_budget_challengers"] == []
+
+    # Both challengers guard-stopped and lose -> still inconclusive, NOT lever_closed.
+    res_both_guard = arch_bundle.apply_decision_rules(
+        dict(p4=p4, a0=a0, a1=a1_loses, a2=a2_loses),
+        distill_status=dict(a0="passed", a1="passed", a2="passed"),
+        budget_status=dict(a0="completed_budget", a1="guard_stopped", a2="guard_stopped"),
+    )
+    assert res_both_guard["outcome"] == "inconclusive: no challenger completed its budget"
+
+    # One challenger guard-stopped, the other completed budget and failed Rule 1 -> lever_closed.
+    res_one_full = arch_bundle.apply_decision_rules(
+        dict(p4=p4, a0=a0, a1=a1_loses, a2=a2_loses),
+        distill_status=dict(a0="passed", a1="passed", a2="passed"),
+        budget_status=dict(a0="completed_budget", a1="guard_stopped", a2="completed_budget"),
+    )
+    assert res_one_full["outcome"] == "lever_closed"
+    assert res_one_full["completed_budget_challengers"] == ["a2"]
+
+    # Preserve both parity-failure outcomes.
+    res_no_challengers = arch_bundle.apply_decision_rules(
+        dict(p4=p4, a0=a0),
+        distill_status=dict(a0="passed", a1="distillation failure", a2="distillation failure"),
+        budget_status=dict(a0="completed_budget", a1="incomplete", a2="incomplete"),
+    )
+    assert res_no_challengers["outcome"] == "inconclusive: distillation failure"
+    res_no_a0 = arch_bundle.apply_decision_rules(
+        dict(p4=p4, a1=a1_loses),
+        distill_status=dict(a0="distillation failure", a1="passed", a2="distillation failure"),
+        budget_status=dict(a0="incomplete", a1="guard_stopped", a2="incomplete"),
+    )
+    assert res_no_a0["outcome"] == "inconclusive: distillation failure"
+
+
+def test_equal_iteration_finding_b_never_falls_back_to_earlier_shared_row(small_actor, tmp_path):
+    """Finding B: A0 monitors 60/70 and trains to 100, A1 monitors 60 and terminal monitor 65 ->
+    must pick 65 (A0 missing unless checkpoint at 65 exists), never fall back to 60."""
+    root = tmp_path / "eq_b"
+
+    def _write_arm(arm: str, final_iter: int, monitored: dict[int, float]):
+        arm_dir = root / f"vrpo_{arm}"
+        arm_dir.mkdir(parents=True, exist_ok=True)
+        lines = [json.dumps(dict(iteration=it, eval={small_actor.stem: [m, 0.01]})) for it, m in sorted(monitored.items())]
+        (arm_dir / "log.jsonl").write_text("\n".join(lines) + "\n")
+        equity_refit.write_json(
+            arm_dir / "fit.json",
+            dict(arm=arm, iterations=final_iter, actor_iterations=final_iter, counted_gpu_seconds=10.0,
+                 best=dict(iteration=max(monitored), mean=monitored[max(monitored)])),
+        )
+        equity_refit.write_json(
+            arm_dir / "result.json",
+            dict(complete=True, arm=arm, skipped=False, status="complete", counted_gpu_seconds=10.0),
+        )
+
+    _write_arm("a0", 100, {60: 0.01, 70: 0.02})
+    _write_arm("a1", 65, {60: 0.015, 65: 0.025})
+
+    rep = arch_bundle.build_equal_iteration_report(root, parent=small_actor, dev=CPU, eval_base=4)
+    assert rep["common_iteration"] == 65
+    assert rep["arms"]["a1"]["status"] == "monitored"
+    assert rep["arms"]["a1"]["eval_at_common"]["iteration"] == 65
+    assert rep["arms"]["a0"]["status"] == "missing"
+    assert rep["arms"]["a0"]["eval_at_common"]["iteration"] == 65
+    assert rep["arms"]["a0"]["eval_at_common"]["eval"] is None
+
+    # Now provide a saved checkpoint for A0 at exact iteration 65 -> evaluated at 65, and cached time retained!
+    blob = torch.load(small_actor, map_location="cpu", weights_only=False)
+    blob["iteration"] = 65
+    checkpoint.atomic_save(blob, root / "vrpo_a0/evaluations/actor_000065.pt")
+    rep2 = arch_bundle.build_equal_iteration_report(root, parent=small_actor, dev=CPU, eval_base=4)
+    assert rep2["common_iteration"] == 65
+    assert rep2["arms"]["a0"]["status"] == "evaluated_checkpoint"
+    assert rep2["eval_seconds"] > 0.0
+    # Reusing cache retains the measured evaluation time (Finding J)!
+    rep3 = arch_bundle.build_equal_iteration_report(root, parent=small_actor, dev=CPU, eval_base=4)
+    assert rep3["eval_seconds"] == rep2["eval_seconds"] and rep3["eval_seconds"] > 0.0
+
+
+def test_stale_screen_manifest_refused_by_decide_and_compress(small_actor, tmp_path):
+    """Finding C: changing A0 digest in screen/seed_manifest.json makes decide and compress refuse
+    (including cached completed compression and skip paths)."""
+    root = tmp_path / arch_bundle.ROOT
+    runner = arch_bundle.ArchBundle(tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root)
+    until = time.monotonic() + 300.0
+    for arm in ("a0", "a2"):
+        assert runner.distill(arm, until)["complete"]
+        assert runner.vrpo(arm, until)["complete"]
+    equity_refit.write_json(
+        root / "distill_a1/result.json",
+        dict(complete=True, arm="a1", parity_passed=False, status="distillation failure", counted_gpu_seconds=0.1),
+    )
+    assert runner.vrpo("a1", until)["skipped"] is True
+    scr = runner.screen(until)
+    assert scr["complete"]
+    dec = runner.decide()
+    assert dec["complete"]
+
+    # Force a winning decision pointing at a2 and run a completed compression.
+    a2_sha = scr["selected_checkpoints"]["a2"]
+    dec_win = {
+        **dec,
+        "outcome": "winner_ready_for_compression",
+        "lever_open": True,
+        "winner": "a2",
+        "winner_beats_p4": True,
+        "worth_taking_to_product": True,
+        "run_compress": True,
+        "winner_sha256": a2_sha,
+        "selected_checkpoint_sha256": a2_sha,
+    }
+    equity_refit.write_json(root / "decide/result.json", dec_win)
+    comp = runner.compress(until)
+    assert comp["complete"] and not comp["skipped"]
+
+    # Reviewer's probe: alter A0's digest in screen/seed_manifest.json while preserving A2, P4, parent!
+    manifest_path = root / "screen/seed_manifest.json"
+    orig_manifest = arch_bundle.read_json(manifest_path)
+    tampered = {**orig_manifest, "actors": {**orig_manifest["actors"], "a0": "0" * 64}}
+    equity_refit.write_json(manifest_path, tampered)
+
+    # Cached completed compression MUST refuse!
+    with pytest.raises(ValueError, match="screen_manifest_sha256"):
+        runner.compress(until)
+
+    # Skip path MUST also refuse when screen manifest changed!
+    equity_refit.write_json(root / "decide/result.json", {**dec_win, "run_compress": False})
+    with pytest.raises(ValueError, match="screen_manifest_sha256"):
+        runner.compress(until)
+
+    # decide() MUST refuse when screen manifest actor digest disagrees with committed VRPO selection!
+    with pytest.raises(ValueError, match="actors"):
+        runner.decide()
+
+    equity_refit.write_json(manifest_path, orig_manifest)
+
+
+def test_notebook_runner_interrupt_exit2_and_commit_pin(tmp_path):
+    """Findings D, exit code 2 under Run all, and Session 2 detached commit pin."""
+    nb_path = Path(__file__).resolve().parents[1] / "colab/tuppi_bundle_arch_20261201.ipynb"
+    nb = json.loads(nb_path.read_text())
+
+    def _cell_source(title_prefix: str) -> str:
+        for cell in nb["cells"]:
+            src = "".join(cell["source"])
+            if cell["cell_type"] == "code" and src.startswith(title_prefix):
+                return src
+        raise AssertionError(f"cell {title_prefix!r} not found")
+
+    # 1. Finding D: extract run_cmd from Machine cell and verify shell=False + waits for child checkpoint on interrupt.
+    machine_src = _cell_source("#@title Machine")
+    # Execute only the imports and run_cmd definition from the Machine cell.
+    machine_prefix = machine_src.split("\ntry:\n    if run_cmd", 1)[0]
+    ns: dict = {}
+    exec(compile(machine_prefix, "machine_cell", "exec"), ns)
+    run_cmd = ns["run_cmd"]
+
+    with pytest.raises(TypeError, match="shell=False"):
+        run_cmd("echo hi")
+
+    marker = tmp_path / "ckpt_saved.txt"
+    worker = tmp_path / "worker.py"
+    worker.write_text(
+        "import signal, sys, time\n"
+        "from pathlib import Path\n"
+        "stop = [False]\n"
+        "def h(s, f):\n"
+        "    stop[0] = True\n"
+        "    print('caught', s, flush=True)\n"
+        "signal.signal(signal.SIGTERM, h)\n"
+        "print('ready', flush=True)\n"
+        "while not stop[0]:\n"
+        "    time.sleep(0.05)\n"
+        "time.sleep(0.6)\n"
+        f"Path({str(marker)!r}).write_text('saved')\n"
+        "sys.exit(2)\n"
+    )
+    # Trigger SIGINT in the parent thread shortly after worker starts so run_cmd catches KeyboardInterrupt.
+    main_pid = os.getpid()
+
+    def _send_sigint():
+        time.sleep(0.3)
+        os.kill(main_pid, signal.SIGINT)
+
+    t = threading.Thread(target=_send_sigint, daemon=True)
+    t.start()
+    with pytest.raises(KeyboardInterrupt):
+        run_cmd([sys.executable, str(worker)], check=False, shutdown_timeout=10)
+    t.join(timeout=5)
+    # The runner MUST NOT have returned before the child wrote its checkpoint marker!
+    assert marker.is_file() and marker.read_text() == "saved"
+
+    # 2. Exit code 2 under Run all: extract run_part from Smoke cell and verify exit 2 raises RuntimeError.
+    smoke_src = _cell_source("#@title Smoke")
+    smoke_prefix = smoke_src.split("\nsmoke_rc = run_part", 1)[0]
+    p4_best = tmp_path / "p4_best.pt"
+    p4_best.write_bytes(b"p4")
+    p4_state = tmp_path / "p4_state"
+    p4_state.mkdir()
+    parent = tmp_path / "parent.pt"
+    parent.write_bytes(b"par")
+    offer = tmp_path / "no_offer.pt"
+
+    smoke_ns = {
+        "sys": sys,
+        "WORK": tmp_path,
+        "OUT": tmp_path / "out",
+        "P4_BEST": p4_best,
+        "P4_STATE": p4_state,
+        "PARENT": parent,
+        "OFFER": offer,
+        "HOURS": {"smoke": 0.25, "vrpo_a0": 3.5},
+        "VRPO_HOURS": 2.5,
+        "SAVE_MINUTES": 10.0,
+        "ALLOW_OTHER_GPU": False,
+        "run_cmd": lambda args, check=False: 2,
+    }
+    exec(compile(smoke_prefix, "smoke_cell", "exec"), smoke_ns)
+    smoke_ns["SMOKE_OK"] = True
+    with pytest.raises(RuntimeError, match="paused cleanly.*Drive.*next session"):
+        smoke_ns["run_part"]("vrpo_a0")
+
+    smoke_ns["run_cmd"] = lambda args, check=False: 0
+    assert smoke_ns["run_part"]("vrpo_a0") == 0
+
+    # 3. Session 2 detached commit pinning: create a local git repo with two commits c1 -> c2 on branch.
+    remote_repo = tmp_path / "remote_repo"
+    remote_repo.mkdir()
+    subprocess.run(["git", "init", "-b", "bundle/colab-arch-20261201", str(remote_repo)], check=True)
+    subprocess.run(["git", "-C", str(remote_repo), "config", "user.email", "t@example.com"], check=True)
+    subprocess.run(["git", "-C", str(remote_repo), "config", "user.name", "Test"], check=True)
+    (remote_repo / "a.txt").write_text("v1\n")
+    subprocess.run(["git", "-C", str(remote_repo), "add", "a.txt"], check=True)
+    subprocess.run(["git", "-C", str(remote_repo), "commit", "-m", "commit one"], check=True)
+    c1 = subprocess.check_output(["git", "-C", str(remote_repo), "rev-parse", "HEAD"], text=True).strip()
+    (remote_repo / "a.txt").write_text("v2\n")
+    subprocess.run(["git", "-C", str(remote_repo), "add", "a.txt"], check=True)
+    subprocess.run(["git", "-C", str(remote_repo), "commit", "-m", "commit two"], check=True)
+    c2 = subprocess.check_output(["git", "-C", str(remote_repo), "rev-parse", "HEAD"], text=True).strip()
+    assert c1 != c2
+
+    run_root = tmp_path / "drive_run_root"
+    run_root.mkdir()
+    (run_root / "code_revision.txt").write_text(c1 + "\n")
+
+    code_src = _cell_source("#@title Code")
+    # Point SRC to tmp_path/checkout and url to local remote_repo, and avoid chdir'ing pytest's process cwd.
+    checkout_dir = tmp_path / "checkout"
+    patched = (
+        code_src
+        .replace('SRC = Path("/content/TuppiOnline-arch-20261201")', f'SRC = Path({str(checkout_dir)!r})')
+        .replace('url = f"https://x-access-token:{token}@github.com/{REPO}.git" if token else f"https://github.com/{REPO}.git"',
+                 f'url = {str(remote_repo)!r}')
+        .replace("os.chdir(SRC)", "pass")
+    )
+    code_ns = {
+        "os": os,
+        "subprocess": subprocess,
+        "Path": Path,
+        "REPO": "PyryOuri/TuppiOnline",
+        "BRANCH": "bundle/colab-arch-20261201",
+        "OUT": run_root,
+    }
+    exec(compile(patched, "code_cell", "exec"), code_ns)
+    checked_out = subprocess.check_output(["git", "-C", str(checkout_dir), "rev-parse", "HEAD"], text=True).strip()
+    assert checked_out == c1
+    # Verify detached HEAD (symbolic-ref fails when detached).
+    sym = subprocess.run(["git", "-C", str(checkout_dir), "symbolic-ref", "-q", "HEAD"], capture_output=True)
+    assert sym.returncode != 0
+
+
+def test_fit_only_recovery_gpu_name_protection(small_actor, tmp_path, monkeypatch):
+    """Finding E: fit-only recovery refuses GPU mismatch by default and preserves the recorded GPU
+    name (recording both names) when explicitly overridden."""
+    root = tmp_path / arch_bundle.ROOT
+    gpu = {"name": "NVIDIA A100-SXM4-40GB"}
+    monkeypatch.setattr(arch_bundle, "_gpu_name", lambda dev: gpu["name"])
+
+    runner = arch_bundle.ArchBundle(tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root)
+    until = time.monotonic() + 300.0
+    assert runner.distill("a0", until)["complete"]
+    assert runner.distill("a1", until)["complete"]
+    a0_res = runner.vrpo("a0", until)
+    assert a0_res["complete"] and a0_res["gpu_name"] == "NVIDIA A100-SXM4-40GB"
+
+    # Simulate crash after fit.json was written and before result.json was written.
+    (root / "vrpo_a0/result.json").unlink()
+
+    # Switch to a different GPU model -> default fit-only recovery MUST refuse!
+    gpu["name"] = "NVIDIA A100-PCIE-40GB"
+    with pytest.raises(ValueError, match="differs from recorded VRPO GPU"):
+        runner.vrpo("a0", until)
+
+    # With explicit override on fit-only export: succeeds, preserves recorded GPU name, and records both names!
+    recovered = runner.vrpo("a0", until, allow_export_gpu_mismatch=True)
+    assert recovered["complete"] is True
+    assert recovered["gpu_name"] == "NVIDIA A100-SXM4-40GB"
+    assert recovered["export_gpu_name"] == "NVIDIA A100-PCIE-40GB"
+    assert recovered["gpu_names"] == ["NVIDIA A100-SXM4-40GB", "NVIDIA A100-PCIE-40GB"]
+
+    # Switching back to model A: vrpo_a1 and GPU consistency check succeed cleanly (no contradiction!).
+    gpu["name"] = "NVIDIA A100-SXM4-40GB"
+    assert runner.vrpo("a1", until)["complete"]
+    gpus = runner._check_vrpo_gpu_consistency()
+    assert gpus == {"a0": "NVIDIA A100-SXM4-40GB", "a1": "NVIDIA A100-SXM4-40GB"}
+
+    # Resuming training (fit.json absent) on a different GPU refuses even with allow_export_gpu_mismatch=True!
+    (root / "vrpo_a1/fit.json").unlink()
+    (root / "vrpo_a1/result.json").unlink()
+    gpu["name"] = "NVIDIA A100-PCIE-40GB"
+    with pytest.raises(ValueError, match="differs from recorded VRPO GPU"):
+        runner.vrpo("a1", until, allow_export_gpu_mismatch=True)
+
+
+def test_vrpo_terminal_eval_deadline_and_decide_formal_first(small_actor, tmp_path, monkeypatch):
+    """Finding F: budget-reaching VRPO state is saved before extra terminal monitor and resumes cleanly;
+    decide writes formal decision first, honours deadline/error isolation, and enforces GPU policy."""
+    root = tmp_path / arch_bundle.ROOT
+    budget_s = 3.6
+    stop_flag = arch_bundle._StopFlag()
+    runner = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=budget_s / 3600.0, root=root, stop_flag=stop_flag
+    )
+    until = time.monotonic() + 300.0
+    for arm in ("a0", "a1"):
+        assert runner.distill(arm, until)["complete"]
+    equity_refit.write_json(
+        root / "distill_a2/result.json",
+        dict(complete=True, arm="a2", parity_passed=False, status="distillation failure", counted_gpu_seconds=0.1),
+    )
+    assert runner.vrpo("a2", until)["skipped"] is True
+
+    real_vrpo_cfg = arch_bundle.ArchBundle._vrpo_config
+
+    def cfg_eval10(self, arm, student_path):
+        cfg = real_vrpo_cfg(self, arm, student_path)
+        cfg.eval_every = 10
+        return cfg
+
+    monkeypatch.setattr(arch_bundle.ArchBundle, "_vrpo_config", cfg_eval10)
+    real_iterate = arch_bundle.vrpo_gpu.Learner.iterate
+    iter_calls = []
+
+    def counted_and_stop_on_3(self):
+        before = self.counted_gpu_seconds
+        row = real_iterate(self)
+        self.counted_gpu_seconds = before + 1.5
+        iter_calls.append(self.iteration)
+        if self.iteration == 3:
+            stop_flag.request(signal.SIGTERM)
+        return row
+
+    monkeypatch.setattr(arch_bundle.vrpo_gpu.Learner, "iterate", counted_and_stop_on_3)
+    paused = runner.vrpo("a0", until, iteration_limit=100)
+    assert paused["complete"] is False
+    assert paused.get("pending_terminal_eval") is True
+    assert paused["iterations"] == 3
+    # Budget-reaching state MUST already be durably saved at iteration 3!
+    saved_state = checkpoint.Rotating(root / "vrpo_a0/ckpt").load()
+    assert saved_state["iteration"] == 3
+
+    # Resume with fresh stop_flag -> 0 extra training iterations, finishes terminal monitor!
+    iter_calls.clear()
+    runner2 = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=budget_s / 3600.0, root=root
+    )
+    a0_done = runner2.vrpo("a0", until, iteration_limit=100)
+    assert iter_calls == []
+    assert a0_done["complete"] is True
+    assert a0_done["fit"]["iterations"] == 3
+    assert a0_done["fit"]["terminal_eval_ran"] is True
+
+    # Finish A1 to iteration 2 (guard stop) with saved checkpoint for A0 at iteration 2 so decide has an unevaluated checkpoint!
+    def guard_at_2(self):
+        before = self.counted_gpu_seconds
+        row = real_iterate(self)
+        self.counted_gpu_seconds = before + 1.5
+        if self.iteration == 2:
+            self.stopped = "guard: 3 evaluations significantly below small"
+            row["stopped"] = self.stopped
+        return row
+
+    monkeypatch.setattr(arch_bundle.vrpo_gpu.Learner, "iterate", guard_at_2)
+    assert runner2.vrpo("a1", until, iteration_limit=100)["complete"]
+    assert runner2.screen(until)["complete"]
+
+    # Plant an unevaluated checkpoint for A0 at iteration 2 (A1's terminal monitored iteration).
+    blob = torch.load(small_actor, map_location="cpu", weights_only=False)
+    blob["iteration"] = 2
+    checkpoint.atomic_save(blob, root / "vrpo_a0/evaluations/actor_000002.pt")
+
+    # 1. Expired deadline in decide: formal decision is STILL written and complete; supplemental report incomplete.
+    dec_timeout = runner2.decide(until=time.monotonic() - 1.0)
+    assert dec_timeout["complete"] is True
+    assert dec_timeout["equal_iteration"]["complete"] is False
+    assert arch_bundle.read_json(root / "decide/result.json")["complete"] is True
+
+    # 2. Failure in equal-iteration eval: formal decision still written and complete; error recorded in supplemental.
+    monkeypatch.setattr(arch_bundle, "_evaluate_monitor_checkpoint", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("eval boom")))
+    dec_err = runner2.decide(until=until)
+    assert dec_err["complete"] is True
+    assert dec_err["equal_iteration"]["complete"] is False
+    assert "eval boom" in dec_err["equal_iteration"]["arms"]["a0"]["eval_at_common"]["error"]
+
+    # 3. GPU policy enforced on non-toy decide path that would launch full-size inference.
+    exp_manifest_path = root / "experiment_manifest.json"
+    orig_exp = arch_bundle.read_json(exp_manifest_path)
+    equity_refit.write_json(exp_manifest_path, {**orig_exp, "toy": False})
+    runner2.toy = False
+    with pytest.raises(RuntimeError, match="require an A100 GPU"):
+        runner2.decide(until=until, allow_other_gpu=False)
+    equity_refit.write_json(exp_manifest_path, orig_exp)
+
+
+def test_mixed_runtime_fingerprints_and_exact_target_refusal(small_actor, tmp_path):
+    """Finding G: runtime fingerprints recorded in distill/parity/VRPO/screen, mixed fingerprints refused,
+    exact-target mismatch refused, and evaluation arithmetic explicitly configured."""
+    root = tmp_path / arch_bundle.ROOT
+    runner = arch_bundle.ArchBundle(tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root)
+    until = time.monotonic() + 300.0
+    assert torch.backends.cudnn.benchmark is False
+    assert torch.backends.cudnn.deterministic is True
+
+    # Pause distill_a0 at step 2, tamper runtime_fingerprint in chunk_fingerprints.json -> resume refuses!
+    p0 = runner.distill("a0", until, max_steps=2)
+    assert not p0["complete"]
+    fp_path = root / "distill_a0/fit/chunk_fingerprints.json"
+    orig_fp = arch_bundle.read_json(fp_path)
+    first_key = next(iter(orig_fp))
+    assert "runtime_fingerprint" in orig_fp[first_key]
+    tampered_fp = {
+        **orig_fp,
+        first_key: {
+            **orig_fp[first_key],
+            "runtime_fingerprint": {**orig_fp[first_key]["runtime_fingerprint"], "torch_version": "0.0.0-fake"},
+        },
+    }
+    equity_refit.write_json(fp_path, tampered_fp)
+    with pytest.raises(ValueError, match="runtime fingerprint"):
+        runner.distill("a0", until)
+    equity_refit.write_json(fp_path, orig_fp)
+
+    d0 = runner.distill("a0", until)
+    d1 = runner.distill("a1", until)
+    assert d0["complete"] and d1["complete"]
+    assert "runtime_fingerprint" in d0 and "runtime_fingerprint" in d0["parity_gate"]
+
+    # Exact-target mismatch across arms (same trajectory hash, different target hash) -> refused!
+    d1_path = root / "distill_a1/result.json"
+    orig_d1 = arch_bundle.read_json(d1_path)
+    equity_refit.write_json(d1_path, {**orig_d1, "teacher_targets_sha256": "f" * 64})
+    with pytest.raises(ValueError, match="exact teacher targets differed"):
+        runner.distill("a0", until)
+    equity_refit.write_json(d1_path, orig_d1)
+
+    # Complete VRPO and screen; verify runtime_fingerprint recorded and mixed screen chunks refused.
+    v0 = runner.vrpo("a0", until)
+    v1 = runner.vrpo("a1", until)
+    assert "runtime_fingerprint" in v0 and "runtime_fingerprint" in v1
+    equity_refit.write_json(
+        root / "distill_a2/result.json",
+        dict(complete=True, arm="a2", parity_passed=False, status="distillation failure", counted_gpu_seconds=0.1),
+    )
+    assert runner.vrpo("a2", until)["skipped"] is True
+    assert runner.screen(until)["complete"]
+
+    chunk_path = root / "screen/a1/zero_000000.json"
+    orig_chunk = arch_bundle.read_json(chunk_path)
+    assert "runtime_fingerprint" in orig_chunk and "runtime_fingerprint" in orig_chunk["provenance"]
+    bad_rt = {**orig_chunk["runtime_fingerprint"], "torch_version": "0.0.0-other"}
+    equity_refit.write_json(
+        chunk_path,
+        {
+            **orig_chunk,
+            "runtime_fingerprint": bad_rt,
+            "provenance": {**orig_chunk["provenance"], "runtime_fingerprint": bad_rt},
+        },
+    )
+    with pytest.raises(ValueError, match="provenance differs|runtime_fingerprint"):
+        runner.decide()
+    equity_refit.write_json(chunk_path, orig_chunk)
+
+
+def test_p4_state_critic_init_and_screen_measurement_isolation(small_actor, tmp_path, monkeypatch):
+    """Finding I: P4 state validation, critic_init with warmup=0, durable/isolated screen measurements,
+    and corrected screen game count in docs."""
+    state_dir = tmp_path / "p4_state"
+    arch_bundle._build_toy_p4_state(state_dir, small_actor, small_actor, CPU)
+    resolved, info = arch_bundle.resolve_p4_state(state_dir, expected_iteration=1)
+    assert resolved.is_file() and info["iteration"] == 1 and len(info["sha256"]) == 64
+
+    # Reject wrong iteration, warm=True, stopped, or missing EMA.
+    with pytest.raises(ValueError, match="expected P4 training state at iteration 302"):
+        arch_bundle.resolve_p4_state(state_dir, expected_iteration=302)
+    store = checkpoint.Rotating(state_dir / "ckpt")
+    base_state = store.load()
+    for bad_field, bad_val in (("warm", True), ("stopped", "guard"), ("ema", None)):
+        bad_dir = tmp_path / f"bad_{bad_field}"
+        checkpoint.Rotating(bad_dir / "ckpt").save({**base_state, bad_field: bad_val})
+        with pytest.raises(ValueError, match="finished warm-up, retained EMA"):
+            arch_bundle.resolve_p4_state(bad_dir, expected_iteration=1)
+
+    # Full toy flow using explicit p4_state: digest in manifest, warmup=0 -> actor_iterations == iterations.
+    root = tmp_path / arch_bundle.ROOT
+    runner = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, p4_state=state_dir, toy=True, vrpo_hours=10.0, root=root
+    )
+    until = time.monotonic() + 300.0
+    assert runner.distill("a0", until)["complete"]
+    assert runner.distill("a2", until)["complete"]
+    manifest = arch_bundle.read_json(root / "experiment_manifest.json")
+    assert manifest["p4_state_sha256"] == info["sha256"]
+    assert manifest["p4_state_iteration"] == 1
+    assert (root / "code_revision.txt").is_file()
+
+    v0 = runner.vrpo("a0", until)
+    v2 = runner.vrpo("a2", until)
+    assert v0["fit"]["actor_iterations"] == v0["fit"]["iterations"] == 3
+    assert v2["fit"]["actor_iterations"] == v2["fit"]["iterations"] == 3
+    equity_refit.write_json(
+        root / "distill_a1/result.json",
+        dict(complete=True, arm="a1", parity_passed=False, status="distillation failure", counted_gpu_seconds=0.1),
+    )
+    assert runner.vrpo("a1", until)["skipped"] is True
+
+    # Inject a failure in measure_actor for a2 only: screen MUST still commit result.json and write
+    # measurements.json durably after each actor!
+    real_measure = arch_bundle.measure_actor
+    written_counts = []
+
+    def failing_measure(actor_path, dev, **kwargs):
+        if "vrpo_a2" in str(actor_path):
+            raise RuntimeError("simulated measurement failure")
+        res = real_measure(actor_path, dev, **kwargs)
+        return res
+
+    real_write = arch_bundle.write_json
+
+    def spy_write(path, payload):
+        real_write(path, payload)
+        if Path(path).name == "measurements.json":
+            written_counts.append(len(payload))
+
+    monkeypatch.setattr(arch_bundle, "measure_actor", failing_measure)
+    monkeypatch.setattr(arch_bundle, "write_json", spy_write)
+    scr = runner.screen(until)
+    assert scr["complete"] is True
+    assert scr["measurements"]["p4"]["status"] == "ok"
+    assert scr["measurements"]["a0"]["status"] == "ok"
+    assert scr["measurements"]["a2"]["status"] == "failed"
+    assert "simulated measurement failure" in scr["measurements"]["a2"]["error"]
+    # Written durably after each actor (1, 2, 3).
+    assert written_counts == [1, 2, 3]
+
+    # Docs check: 4.2 M fixed to 1.04 M per actor / 4.18 M total.
+    doc = (Path(__file__).resolve().parents[1] / "BUNDLE_ARCH_20261201.md").read_text()
+    assert "4.2 M" not in doc
+    assert "1.04 M" in doc and "4.18 M" in doc
+
+
+def test_exact_ties_and_dec2_additions_verbatim():
+    """Finding H: tie-break order (0-0 mean, match mean, A1) and verbatim rule/addition constants in docs."""
+    ref = np.array([-0.10, 0.10, -0.10, 0.10, -0.05, 0.05, -0.05, 0.05])
+    m_ref = np.array([0.0, 0.5, 0.5, 1.0, 0.0, 0.5, 0.5, 1.0])
+    p4 = _synthetic_arm(ref, ref, m_ref)
+    a0 = _synthetic_arm(ref, ref, m_ref, dz=-0.003, dw=-0.003, dm=-0.05)
+
+    # Exact weighted tie -> higher 0-0 mean wins (A2).
+    a1 = _synthetic_arm(ref, ref, m_ref, dz=0.001, dw=0.003, dm=0.05)
+    a2_z = _synthetic_arm(ref, ref, m_ref, dz=0.002, dw=0.003, dm=0.04)
+    assert arch_bundle.apply_decision_rules(dict(p4=p4, a0=a0, a1=a1, a2=a2_z))["winner"] == "a2"
+
+    # Exact weighted + 0-0 tie -> higher match mean wins (A2).
+    a2_m = _synthetic_arm(ref, ref, m_ref, dz=0.001, dw=0.003, dm=0.08)
+    assert arch_bundle.apply_decision_rules(dict(p4=p4, a0=a0, a1=a1, a2=a2_m))["winner"] == "a2"
+
+    # Complete tie across all three -> A1 wins.
+    a2_eq = _synthetic_arm(ref, ref, m_ref, dz=0.001, dw=0.003, dm=0.05)
+    res_tie = arch_bundle.apply_decision_rules(dict(p4=p4, a0=a0, a1=a1, a2=a2_eq))
+    assert res_tie["winner"] == "a1"
+    assert res_tie["preregistered_additions_20261202"] == arch_bundle.PREREGISTERED_ADDITIONS_20261202
+
+    # All three constants appear verbatim in BUNDLE_ARCH_20261201.md.
+    doc = (Path(__file__).resolve().parents[1] / "BUNDLE_ARCH_20261201.md").read_text()
+    assert arch_bundle.PREREGISTERED_RULES in doc
+    assert arch_bundle.PREREGISTERED_ADDITIONS in doc
+    assert arch_bundle.PREREGISTERED_ADDITIONS_20261202 in doc
+
+
+def test_timing_accounting_smoke_decide_cache_and_untimed_fingerprints(small_actor, tmp_path, monkeypatch):
+    """Finding J: accumulate smoke & decide wall/invocations, retain cached eval time, and
+    exclude chunk_fingerprints.json write time from distillation compute timer."""
+    # 1. Smoke rerun accumulates wall time and invocations.
+    root = tmp_path / "smoke_acc"
+    monkeypatch.setattr(arch_bundle, "ARMS", arch_bundle.TOY_ARMS)
+    s1 = arch_bundle.smoke(root, small_actor, CPU, time.monotonic() + 300.0, p4_best=small_actor)
+    s2 = arch_bundle.smoke(root, small_actor, CPU, time.monotonic() + 300.0, p4_best=small_actor)
+    assert s1["invocations"] == 1 and s2["invocations"] == 2
+    assert s2["cumulative_wall_seconds"] >= s1["wall_seconds"]
+
+    # 2. Fingerprint write time is excluded from distillation counted_gpu_seconds.
+    dist_root = tmp_path / "dist_timer"
+    runner = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=dist_root
+    )
+    real_write = arch_bundle.write_json
+
+    def slow_fp_write(path, payload):
+        if Path(path).name == "chunk_fingerprints.json":
+            time.sleep(0.25)
+        real_write(path, payload)
+
+    monkeypatch.setattr(arch_bundle, "write_json", slow_fp_write)
+    d0 = runner.distill("a0", time.monotonic() + 300.0)
+    # Toy distill has 2 collect calls (1 train chunk + 1 heldout) -> >= 0.5s of slow write_json,
+    # which MUST NOT inflate distill["counted_gpu_seconds"]!
+    assert d0["distill"]["counted_gpu_seconds"] < 0.25
+    monkeypatch.setattr(arch_bundle, "write_json", real_write)
+
+    # 3. Decide rerun accumulates invocations & retains cached equal-iteration eval time.
+    assert runner.distill("a1", time.monotonic() + 300.0)["complete"]
+    equity_refit.write_json(
+        dist_root / "distill_a2/result.json",
+        dict(complete=True, arm="a2", parity_passed=False, status="distillation failure", counted_gpu_seconds=0.1),
+    )
+    assert runner.vrpo("a0", time.monotonic() + 300.0)["complete"]
+    assert runner.vrpo("a1", time.monotonic() + 300.0)["complete"]
+    assert runner.vrpo("a2", time.monotonic() + 300.0)["skipped"] is True
+    assert runner.screen(time.monotonic() + 300.0)["complete"]
+    dec1 = runner.decide()
+    dec2 = runner.decide()
+    assert dec1["invocations"] == 1 and dec2["invocations"] == 2
+    assert dec2["cumulative_wall_seconds"] >= dec1["wall_seconds"]
+
+
+def test_missing_parity_manifest_refuses_vrpo(small_actor, tmp_path):
+    """Item 13 (Finding 4): missing parity_gate/seed_manifest.json must refuse VRPO and cached distill reuse."""
+    root = tmp_path / arch_bundle.ROOT
+    runner = arch_bundle.ArchBundle(tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root)
+    until = time.monotonic() + 300.0
+    d0 = runner.distill("a0", until)
+    assert d0["complete"] and d0["parity_passed"]
+
+    manifest_path = root / "distill_a0/parity_gate/seed_manifest.json"
+    assert manifest_path.is_file()
+    manifest_path.unlink()
+
+    with pytest.raises(ValueError, match="missing .*seed_manifest.json"):
+        runner.vrpo("a0", until)
+    with pytest.raises(ValueError, match="missing parity_gate/seed_manifest.json"):
+        runner.distill("a0", until)

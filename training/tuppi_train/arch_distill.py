@@ -233,10 +233,16 @@ class Distiller:
         self.scaler.update()
         return value
 
+    def _after_collect(self, seed, size, data):
+        """Hook called outside the compute timer after collecting a chunk or held-out batch."""
+        pass
+
     @torch.no_grad()
     def _heldout(self):
         self.student.eval()
-        decisions, data = self._collect(self.cfg.heldout_games, self.manifest["heldout_seed"])
+        heldout_seed = self.manifest["heldout_seed"]
+        decisions, data = self._collect(self.cfg.heldout_games, heldout_seed)
+        self._after_collect(heldout_seed, decisions, data)
         n = len(data[0])
         if not n:
             raise RuntimeError("held-out teacher self-play yielded no decisions with a choice")
@@ -269,10 +275,12 @@ class Distiller:
             if self.data is None:
                 started = time.perf_counter()
                 limit = self.cfg.decisions - self.decisions + self.chunk_decisions
-                size, self.data = self._collect(self.cfg.games_per_chunk, _seed(self.cfg.seed, 0, self.chunk), limit)
+                chunk_seed = _seed(self.cfg.seed, 0, self.chunk)
+                size, self.data = self._collect(self.cfg.games_per_chunk, chunk_seed, limit)
                 order = np.random.default_rng(_seed(self.cfg.seed, 1, self.chunk)).permutation(len(self.data[0]))
                 device.synchronize(self.dev)
                 self.counted_gpu_seconds += time.perf_counter() - started
+                self._after_collect(chunk_seed, size, self.data)
                 if self.chunk_decisions and (size != self.chunk_decisions or self.offset > len(order)):
                     warnings.warn(f"legacy distillation chunk {self.chunk} changed on replay "
                                   f"({self.chunk_decisions} to {size} decisions, {len(order)} choice rows)",

@@ -28,6 +28,9 @@ from tuppi_ai.equity import Equity
 
 ROOT = "runs/bundle_arch_20261201"
 P4_BEST_REL = "runs/bundle_20261129/p4/best_actor.pt"
+P4_STATE_REL = "runs/bundle_20261129/p4"
+P4_STATE_ITERATION = 302
+TOY_P4_STATE_ITERATION = 1
 PARENT_REL = "runs/sym_preflight_v1/best_student.pt"
 OFFER_REL = "offer/offer_model.pt"
 
@@ -159,6 +162,20 @@ PREREGISTERED_ADDITIONS = (
     "  enough that a part is never cut short by overhead (pause and resume are fine)."
 )
 
+# Coordinator pre-registration additions of 2 December 2026 (before any GPU run).
+PREREGISTERED_ADDITIONS_20261202 = (
+    "- **Finding H (exact ties):** if both A1 and A2 pass Rules 1 and 2 and have the exact same paired weighted mean\n"
+    "  against P4, break ties by higher paired 0–0 mean against P4, then higher paired match-win mean against P4,\n"
+    "  then A1.\n"
+    "- **Finding I (shared P4 iteration-302 critic initialization):** every arm's VRPO initializes its critic (and\n"
+    "  critic optimizer state) from P4's own training state at iteration 302 (`runs/bundle_20261129/p4`, verified at\n"
+    "  iteration 302 with EMA present, not warm, not stopped) via `Config.critic_init`, with critic-only warm-up\n"
+    "  disabled (`warmup_min = warmup_max = 0`, `actor_ramp = 0`).\n"
+    "- **Finding A (guard-only closure):** `lever_closed` requires at least one challenger that completed its counted\n"
+    "  VRPO budget and failed Rule 1. If Rule 1 has no passer and every screened challenger was guard-stopped (or did\n"
+    "  not complete its counted budget), the outcome is `\"inconclusive: no challenger completed its budget\"`."
+)
+
 
 class _StopFlag:
     """Cooperative pause flag set by SIGTERM/SIGINT handlers."""
@@ -240,17 +257,58 @@ def _cuda_bf16_supported(dev: torch.device) -> bool:
         return bool(torch.cuda.is_bf16_supported(including_emulation=False))
 
 
-def _runtime_signature(dev: torch.device) -> dict:
+def configure_runtime(dev: torch.device, *, tf32: bool = True) -> dict:
+    """Explicitly set evaluation arithmetic and cuDNN flags at the start of every part (Finding G)."""
     dev = torch.device(dev)
-    sig = dict(
+    device.setup(dev, tf32=tf32)
+    if hasattr(torch, "set_float32_matmul_precision"):
+        torch.set_float32_matmul_precision("high" if tf32 else "highest")
+    if hasattr(torch.backends, "cuda") and hasattr(torch.backends.cuda, "matmul"):
+        torch.backends.cuda.matmul.allow_tf32 = bool(tf32)
+    if hasattr(torch.backends, "cudnn"):
+        torch.backends.cudnn.allow_tf32 = bool(tf32)
+        torch.backends.cudnn.benchmark = False
+        torch.backends.cudnn.deterministic = True
+    return runtime_fingerprint(dev)
+
+
+def runtime_fingerprint(dev: torch.device) -> dict:
+    """Capture runtime software, GPU, TF32/matmul precision, and deterministic flags (Finding G)."""
+    dev = torch.device(dev)
+    cudnn_ver = torch.backends.cudnn.version() if hasattr(torch.backends, "cudnn") else None
+    cuda_matmul_tf32 = (
+        bool(torch.backends.cuda.matmul.allow_tf32)
+        if (hasattr(torch.backends, "cuda") and hasattr(torch.backends.cuda, "matmul"))
+        else None
+    )
+    cudnn_tf32 = bool(torch.backends.cudnn.allow_tf32) if hasattr(torch.backends, "cudnn") else None
+    cudnn_benchmark = bool(torch.backends.cudnn.benchmark) if hasattr(torch.backends, "cudnn") else None
+    cudnn_deterministic = bool(torch.backends.cudnn.deterministic) if hasattr(torch.backends, "cudnn") else None
+    matmul_precision = (
+        torch.get_float32_matmul_precision()
+        if hasattr(torch, "get_float32_matmul_precision")
+        else None
+    )
+    fp = dict(
+        torch_version=torch.__version__,
+        cuda_version=torch.version.cuda,
+        cudnn_version=cudnn_ver,
         gpu_name=_gpu_name(dev),
-        device=str(dev),
-        torch=torch.__version__,
-        cuda=torch.version.cuda,
+        device_type=dev.type,
+        cuda_matmul_allow_tf32=cuda_matmul_tf32,
+        cudnn_allow_tf32=cudnn_tf32,
+        float32_matmul_precision=matmul_precision,
+        cudnn_benchmark=cudnn_benchmark,
+        cudnn_deterministic=cudnn_deterministic,
+        deterministic_algorithms=bool(torch.are_deterministic_algorithms_enabled()),
     )
     if dev.type == "cuda":
-        sig["bf16_supported"] = _cuda_bf16_supported(dev)
-    return sig
+        fp["bf16_supported"] = _cuda_bf16_supported(dev)
+    return fp
+
+
+def _runtime_signature(dev: torch.device) -> dict:
+    return runtime_fingerprint(dev)
 
 
 def check_gpu_policy(
@@ -309,16 +367,116 @@ def _vrpo_recipe(cfg: vrpo_gpu.Config) -> dict:
     return d
 
 
+def resolve_p4_state(p4_state: Path, *, expected_iteration: int) -> tuple[Path, dict]:
+    """Resolve and validate P4's rotating training state for Config.critic_init (Finding I).
+
+    Accepts a run directory (containing `ckpt/`), a `ckpt/` directory, or a direct state file.
+    Requires `iteration == expected_iteration`, EMA present, not warm, not stopped, and critic state present.
+    """
+    p4_state = Path(p4_state)
+    resolved_path: Path | None = None
+    state: dict | None = None
+    if p4_state.is_dir():
+        ckpt_dir = p4_state / "ckpt" if (p4_state / "ckpt").is_dir() else p4_state
+        best_key = None
+        for name in checkpoint.SLOTS:
+            candidate = ckpt_dir / name
+            if not candidate.is_file():
+                continue
+            try:
+                loaded = torch.load(candidate, map_location="cpu", weights_only=False)
+            except Exception:
+                continue
+            if loaded.get("format") != checkpoint.FORMAT:
+                continue
+            key = (loaded["iteration"], loaded["saved_at"])
+            if best_key is None or key > best_key:
+                best_key = key
+                state = loaded
+                resolved_path = candidate
+        if state is None or resolved_path is None:
+            raise FileNotFoundError(f"no readable P4 training state checkpoint in {p4_state}")
+    elif p4_state.is_file():
+        resolved_path = p4_state
+        state = torch.load(p4_state, map_location="cpu", weights_only=False)
+    else:
+        raise FileNotFoundError(p4_state)
+
+    if state.get("iteration") != expected_iteration:
+        raise ValueError(
+            f"{resolved_path}: expected P4 training state at iteration {expected_iteration}, "
+            f"got {state.get('iteration')!r}"
+        )
+    if state.get("warm") or state.get("stopped") or state.get("ema") is None:
+        raise ValueError(
+            f"{resolved_path}: P4 source must have finished warm-up, retained EMA and cleared the guard"
+        )
+    if "critic" not in state or "critic_config" not in state or "opt_c" not in state:
+        raise ValueError(f"{resolved_path}: P4 training state is missing critic weights/config/optimizer")
+    digest = sha256(resolved_path)
+    return resolved_path, dict(
+        path=str(resolved_path),
+        sha256=digest,
+        iteration=int(state["iteration"]),
+        critic_config=state["critic_config"],
+        saved_at=state.get("saved_at"),
+    )
+
+
+def _build_toy_p4_state(target_dir: Path, actor_path: Path, parent_path: Path, dev: torch.device) -> Path:
+    """Create a deterministic 1-iteration toy P4 training state if not already present."""
+    ckpt_dir = target_dir / "ckpt"
+    if checkpoint.Rotating(ckpt_dir).load() is not None:
+        return target_dir
+    cfg = vrpo_gpu.Config(
+        init=str(actor_path),
+        panel=str(parent_path),
+        games_per_iter=8,
+        minibatch=64,
+        critic_width=16,
+        critic_blocks=1,
+        critic_epochs=1,
+        actor_epochs=1,
+        warmup_min=0,
+        warmup_max=0,
+        actor_ramp=0,
+        eval_every=1,
+        eval_base=8,
+        eval_sooli_play="heuristic",
+        lr_actor=1e-5,
+        lr_schedule="cosine",
+        ema_decay=0.995,
+        seed=VRPO_SEED,
+        eval_seed=VRPO_MONITOR_SEED,
+        save_minutes=math.inf,
+        milestone_every=0,
+    )
+    try:
+        learner = vrpo_gpu.Learner(cfg, target_dir, dev)
+        learner.iterate()
+        learner.save()
+    finally:
+        native.set_offer_model(None)
+    return target_dir
+
+
 class _BundledDistiller(arch_distill.Distiller):
-    """Subclass of `arch_distill.Distiller` that records per-chunk teacher trajectory & target fingerprints."""
+    """Subclass of `arch_distill.Distiller` that records per-chunk teacher trajectory, exact target,
+    and runtime fingerprints outside the compute timer (Findings G & J)."""
 
     def __init__(self, cfg: arch_distill.Config, out: Path, dev: torch.device | None = None):
         self._fp_path = Path(out) / "chunk_fingerprints.json"
         self._chunk_fingerprints: dict[str, dict] = read_json(self._fp_path) or {}
         super().__init__(cfg, out, dev)
+        self.runtime_fp = configure_runtime(self.dev, tf32=cfg.tf32)
+        for key, entry in self._chunk_fingerprints.items():
+            if entry.get("runtime_fingerprint") != self.runtime_fp:
+                raise ValueError(
+                    f"{self._fp_path}: runtime fingerprint for {key} differs from current runtime; "
+                    "refusing to combine distillation chunks across different runtimes"
+                )
 
-    def _collect(self, games, seed, limit=None):
-        size, data = super()._collect(games, seed, limit)
+    def _after_collect(self, seed, size, data):
         feat, mask, targets = data
         traj_h = hashlib.sha256()
         traj_h.update(np.ascontiguousarray(feat).tobytes())
@@ -333,20 +491,30 @@ class _BundledDistiller(arch_distill.Distiller):
             choice_rows=int(len(feat)),
             trajectory_sha256=traj_h.hexdigest(),
             targets_sha256=targets_sha,
+            runtime_fingerprint=self.runtime_fp,
         )
         prior = self._chunk_fingerprints.get(key)
-        if prior is not None and prior["trajectory_sha256"] != entry["trajectory_sha256"]:
-            raise ValueError(f"{self._fp_path}: replayed teacher trajectory for {key} differs from prior run")
+        if prior is not None:
+            if prior.get("runtime_fingerprint") != entry["runtime_fingerprint"]:
+                raise ValueError(f"{self._fp_path}: runtime fingerprint for {key} differs from prior run")
+            if prior["trajectory_sha256"] != entry["trajectory_sha256"]:
+                raise ValueError(f"{self._fp_path}: replayed teacher trajectory for {key} differs from prior run")
+            if prior["targets_sha256"] != entry["targets_sha256"]:
+                raise ValueError(f"{self._fp_path}: replayed teacher exact targets for {key} differ from prior run")
         self._chunk_fingerprints[key] = entry
         self.out.mkdir(parents=True, exist_ok=True)
         write_json(self._fp_path, self._chunk_fingerprints)
-        return size, data
 
     def dataset_summary(self) -> dict:
         traj_h = hashlib.sha256()
         tgt_h = hashlib.sha256()
+        fps = []
         for key in sorted(self._chunk_fingerprints):
             e = self._chunk_fingerprints[key]
+            fp = e.get("runtime_fingerprint")
+            if fp != self.runtime_fp:
+                raise ValueError(f"{self._fp_path}: chunk {key} has mismatched runtime_fingerprint")
+            fps.append(fp)
             traj_h.update(
                 json.dumps([key, e["seed"], e["decisions"], e["choice_rows"], e["trajectory_sha256"]]).encode()
             )
@@ -357,6 +525,7 @@ class _BundledDistiller(arch_distill.Distiller):
             chunk_count=len(self._chunk_fingerprints),
             teacher_dataset_sha256=traj_h.hexdigest(),
             teacher_targets_sha256=tgt_h.hexdigest(),
+            runtime_fingerprint=self.runtime_fp,
         )
 
 
@@ -394,16 +563,18 @@ def compute_paired_contrast(values_a: dict[str, np.ndarray], values_b: dict[str,
 
 def _screen_extra_hashes(manifest: dict) -> dict:
     extra = {}
-    for key in ("equity_sha256", "visits_sha256", "code_revision"):
+    for key in ("equity_sha256", "visits_sha256", "code_revision", "runtime_fingerprint"):
         if key in manifest:
             extra[key] = manifest[key]
     return extra
 
 
 def load_screen_values(screen_root: Path, manifest: dict) -> dict[str, dict[str, np.ndarray]]:
-    """Load and verify provenance for all per-deal arrays recorded in `manifest`."""
+    """Load and verify provenance and uniform runtime fingerprints for all per-deal arrays in `manifest`."""
     out: dict[str, dict[str, np.ndarray]] = {}
     extra = _screen_extra_hashes(manifest)
+    expected_fp = manifest.get("runtime_fingerprint")
+    seen_fp = None
     for arm, actor_hash in manifest["actors"].items():
         hashes = dict(actor_sha256=actor_hash, parent_sha256=manifest["parent_sha256"], **extra)
         arm_values: dict[str, np.ndarray] = {}
@@ -417,20 +588,41 @@ def load_screen_values(screen_root: Path, manifest: dict) -> dict[str, dict[str,
                     raise FileNotFoundError(path)
                 provenance = bundle.chunk_provenance(hashes, mode, start, n, manifest["seeds"][mode])
                 bundle.check_chunk(path, data, provenance, mode)
+                chunk_fp = data.get("runtime_fingerprint") or data.get("provenance", {}).get("runtime_fingerprint")
+                if not isinstance(chunk_fp, dict) or not chunk_fp:
+                    raise ValueError(f"{path}: screen chunk is missing runtime_fingerprint; refusing to pair")
+                if expected_fp is not None and chunk_fp != expected_fp:
+                    raise ValueError(
+                        f"{path}: screen chunk runtime_fingerprint differs from screen manifest; refusing to pair"
+                    )
+                if seen_fp is None:
+                    seen_fp = chunk_fp
+                elif chunk_fp != seen_fp:
+                    raise ValueError(
+                        f"{path}: screen chunk runtime_fingerprint differs across actors/chunks; refusing to pair"
+                    )
                 chunks.extend(data["values"])
             arm_values[mode] = np.asarray(chunks, dtype=np.float64)
         out[arm] = arm_values
     return out
 
 
+VALID_BUDGET_STATUSES = ("completed_budget", "guard_stopped", "incomplete")
+
+
 def apply_decision_rules(
     values_by_arm: dict[str, dict[str, np.ndarray]],
     distill_status: dict[str, str] | None = None,
+    budget_status: dict[str, str] | None = None,
 ) -> dict:
     """Evaluate the pre-registered decision rules (and coordinator additions) on per-deal paired values."""
     distill_status = dict(distill_status or {})
     if "p4" not in values_by_arm:
         raise ValueError("decision requires P4 screen values")
+    if budget_status is not None:
+        for arm, status in budget_status.items():
+            if status not in VALID_BUDGET_STATUSES:
+                raise ValueError(f"invalid budget_status for {arm!r}: {status!r}")
 
     contrasts_vs_a0: dict[str, dict] = {}
     contrasts_vs_p4: dict[str, dict] = {}
@@ -446,6 +638,11 @@ def apply_decision_rules(
 
     a0_available = "a0" in values_by_arm
     available_challengers = [arm for arm in ("a1", "a2") if arm in values_by_arm]
+    if budget_status is None:
+        resolved_budget_status = {arm: ("completed_budget" if arm in values_by_arm else "incomplete") for arm in ARM_NAMES}
+    else:
+        resolved_budget_status = {arm: budget_status.get(arm, "incomplete") for arm in ARM_NAMES}
+
     if a0_available:
         for arm in ("a1", "a2"):
             if arm in values_by_arm:
@@ -475,6 +672,9 @@ def apply_decision_rules(
 
     passing_rule1 = [arm for arm in available_challengers if beats_a0[arm]]
     passing_rule2 = [arm for arm in passing_rule1 if beats_p4[arm]]
+    completed_budget_challengers = [
+        arm for arm in available_challengers if resolved_budget_status[arm] == "completed_budget"
+    ]
     lever_open = bool(passing_rule1)
 
     if not a0_available or not available_challengers:
@@ -485,13 +685,20 @@ def apply_decision_rules(
         winner_beats_p4 = False
         worth_taking_to_product = False
     elif not lever_open:
-        outcome = "lever_closed"
+        # Finding A: lever_closed requires at least one challenger that completed its counted budget
+        # and failed Rule 1. If every screened challenger was guard-stopped (or did not complete its
+        # budget), the outcome is inconclusive.
+        if completed_budget_challengers:
+            outcome = "lever_closed"
+        else:
+            outcome = "inconclusive: no challenger completed its budget"
         winner = None
         winner_beats_p4 = False
         worth_taking_to_product = False
     elif passing_rule2:
-        # Coordinator decision (Finding 9): if both pass Rule 1, the winner is the arm passing Rule 2;
-        # if both pass Rule 2, pick the higher paired weighted mean against P4.
+        # Coordinator decision (Finding 9 + Finding H): if both pass Rule 1, the winner is the arm passing Rule 2;
+        # if both pass Rule 2, pick the higher paired weighted mean against P4, then higher 0-0 mean,
+        # then higher match mean, then A1 (first in passing_rule2).
         if len(passing_rule2) == 1:
             winner = passing_rule2[0]
         else:
@@ -518,6 +725,8 @@ def apply_decision_rules(
         outcome=outcome,
         tested_challengers=available_challengers,
         tested_scope=tested_scope,
+        budget_status=resolved_budget_status,
+        completed_budget_challengers=completed_budget_challengers,
         lever_open=lever_open,
         rule1_passers=passing_rule1,
         rule2_passers=passing_rule2,
@@ -535,6 +744,7 @@ def apply_decision_rules(
         distill_status=distill_status,
         rule_text=PREREGISTERED_RULES,
         preregistered_additions=PREREGISTERED_ADDITIONS,
+        preregistered_additions_20261202=PREREGISTERED_ADDITIONS_20261202,
     )
 
 
@@ -645,6 +855,7 @@ def measure_actor(actor_path: Path, dev: torch.device, *, games: int = 32, cpu_i
     ms_batch64 = 1000.0 * (time.perf_counter() - t0) / cpu_iters
 
     return dict(
+        status="ok",
         actor_sha256=sha256(actor_path),
         config=net.config,
         parameters=params,
@@ -658,6 +869,36 @@ def measure_actor(actor_path: Path, dev: torch.device, *, games: int = 32, cpu_i
         cpu_ms_batch64=round(ms_batch64, 4),
         cpu_ms_per_row_batch64=round(ms_batch64 / 64.0, 4),
     )
+
+
+def _safe_measure_actor(
+    actor_path: Path,
+    dev: torch.device,
+    *,
+    games: int = 32,
+    cpu_iters: int = 8,
+    actor_sha256: str | None = None,
+) -> tuple[dict, float]:
+    """Run non-gating measurements without allowing a failure to prevent committing results (Finding I)."""
+    t0 = time.perf_counter()
+    digest = actor_sha256 or (sha256(actor_path) if actor_path.is_file() else None)
+    try:
+        m = measure_actor(actor_path, dev, games=games, cpu_iters=cpu_iters)
+        dt = time.perf_counter() - t0
+        m["status"] = "ok"
+        m["counted_gpu_seconds"] = round(dt, 4)
+        return m, dt
+    except Exception as exc:
+        dt = time.perf_counter() - t0
+        return (
+            dict(
+                status="failed",
+                actor_sha256=digest,
+                error=f"{type(exc).__name__}: {exc}",
+                counted_gpu_seconds=round(dt, 4),
+            ),
+            dt,
+        )
 
 
 def _read_eval_rows(log_path: Path) -> list[dict]:
@@ -739,14 +980,15 @@ def build_equal_iteration_report(
     parent: Path | None = None,
     dev: torch.device | None = None,
     eval_base: int | None = None,
+    until: float | _Deadline | None = None,
+    stop_flag: _StopFlag | None = None,
 ) -> dict:
-    """Summarize all completed arms at ONE exact shared iteration number (Finding 2).
+    """Summarize all completed arms at ONE exact shared iteration number (Findings 2, B, F, J).
 
-    Picks the largest monitored iteration reached by all completed arms (preferring an iteration
-    where every completed arm has either a monitor row or a saved checkpoint). Never substitutes
-    a different iteration: if an arm lacks a monitor row at that exact number, evaluates its
-    saved checkpoint at that iteration (when `parent` and `dev` are supplied, or from cache),
-    and reports it as missing if no saved checkpoint exists at that iteration.
+    Picks the largest monitored iteration reached by every completed arm FIRST, then resolves each
+    arm at that exact iteration (monitor row, saved checkpoint at that exact iteration, or missing).
+    Never falls back to an earlier shared iteration. Optional checkpoint evaluations honour `until`
+    and `stop_flag`, and any timeout or error marks only this supplemental report incomplete.
     """
     a0_fit = read_json(root / "vrpo_a0/fit.json")
     a0_iters = a0_fit["iterations"] if a0_fit else None
@@ -772,6 +1014,8 @@ def build_equal_iteration_report(
 
     if not completed_fits:
         return dict(
+            complete=True,
+            needs_checkpoint_eval=False,
             a0_iterations=a0_iters,
             min_completed_iteration=None,
             common_iteration=None,
@@ -779,26 +1023,20 @@ def build_equal_iteration_report(
             arms=raw_status,
         )
 
+    # Finding B: pick the largest monitored iteration reached by every completed arm FIRST.
+    # Never fall back to an earlier shared iteration.
     min_final = min(int(fit["iterations"]) for fit in completed_fits.values())
     monitored_le = sorted(
         {it for rows in eval_by_arm.values() for it in rows if it <= min_final},
         reverse=True,
     )
+    common_iteration = monitored_le[0] if monitored_le else None
 
-    def _has_row_or_ckpt(arm: str, it: int) -> bool:
-        if it in eval_by_arm[arm]:
-            return True
-        return _saved_checkpoint_at_iter(root / f"vrpo_{arm}", it) is not None
-
-    common_iteration = None
-    for cand in monitored_le:
-        if all(_has_row_or_ckpt(arm, cand) for arm in completed_fits):
-            common_iteration = cand
-            break
-    if common_iteration is None and monitored_le:
-        common_iteration = monitored_le[0]
-
+    deadline = _wrap_deadline(math.inf if until is None else until, stop_flag)
+    current_fp = runtime_fingerprint(dev) if dev is not None else None
     eval_seconds = 0.0
+    report_complete = True
+    needs_checkpoint_eval = False
     arms_out: dict[str, dict | None] = {}
     for arm in ARM_NAMES:
         if arm not in completed_fits:
@@ -834,8 +1072,15 @@ def build_equal_iteration_report(
                     and cached.get("eval_seed") == VRPO_MONITOR_SEED
                     and (parent is None or cached.get("parent_sha256") == sha256(parent))
                     and (expected_base is None or cached.get("eval_base") == expected_base)
+                    and (
+                        current_fp is None
+                        or cached.get("runtime_fingerprint") is None
+                        or cached.get("runtime_fingerprint") == current_fp
+                    )
                 )
                 if cache_ok:
+                    # Finding J: retain the completed evaluation's measured time on cache reuse.
+                    eval_seconds += float(cached.get("counted_gpu_seconds", 0.0))
                     entry = dict(
                         status="evaluated_checkpoint",
                         iteration=common_iteration,
@@ -843,30 +1088,62 @@ def build_equal_iteration_report(
                         source="saved_checkpoint",
                         checkpoint=str(ckpt),
                         checkpoint_sha256=ckpt_hash,
+                        counted_gpu_seconds=float(cached.get("counted_gpu_seconds", 0.0)),
                     )
                 elif parent is not None and dev is not None:
-                    base = 2048 if expected_base is None else int(expected_base)
-                    ev, dt = _evaluate_monitor_checkpoint(ckpt, parent, dev, eval_base=base)
-                    eval_seconds += dt
-                    cache_payload = dict(
-                        iteration=common_iteration,
-                        actor_sha256=ckpt_hash,
-                        parent_sha256=sha256(parent),
-                        eval_base=base,
-                        eval_seed=VRPO_MONITOR_SEED,
-                        eval=ev,
-                        counted_gpu_seconds=dt,
-                    )
-                    write_json(cache_path, cache_payload)
-                    entry = dict(
-                        status="evaluated_checkpoint",
-                        iteration=common_iteration,
-                        eval=ev,
-                        source="saved_checkpoint",
-                        checkpoint=str(ckpt),
-                        checkpoint_sha256=ckpt_hash,
-                    )
+                    if deadline.expired():
+                        report_complete = False
+                        needs_checkpoint_eval = True
+                        entry = dict(
+                            status="incomplete",
+                            iteration=common_iteration,
+                            eval=None,
+                            source="unevaluated_checkpoint",
+                            checkpoint=str(ckpt),
+                            checkpoint_sha256=ckpt_hash,
+                            reason="paused before equal-iteration checkpoint evaluation",
+                        )
+                    else:
+                        base = 2048 if expected_base is None else int(expected_base)
+                        try:
+                            ev, dt = _evaluate_monitor_checkpoint(ckpt, parent, dev, eval_base=base)
+                        except Exception as exc:
+                            report_complete = False
+                            needs_checkpoint_eval = True
+                            entry = dict(
+                                status="incomplete",
+                                iteration=common_iteration,
+                                eval=None,
+                                source="unevaluated_checkpoint",
+                                checkpoint=str(ckpt),
+                                checkpoint_sha256=ckpt_hash,
+                                error=f"{type(exc).__name__}: {exc}",
+                            )
+                        else:
+                            eval_seconds += dt
+                            cache_payload = dict(
+                                iteration=common_iteration,
+                                actor_sha256=ckpt_hash,
+                                parent_sha256=sha256(parent),
+                                eval_base=base,
+                                eval_seed=VRPO_MONITOR_SEED,
+                                runtime_fingerprint=current_fp,
+                                eval=ev,
+                                counted_gpu_seconds=dt,
+                            )
+                            write_json(cache_path, cache_payload)
+                            entry = dict(
+                                status="evaluated_checkpoint",
+                                iteration=common_iteration,
+                                eval=ev,
+                                source="saved_checkpoint",
+                                checkpoint=str(ckpt),
+                                checkpoint_sha256=ckpt_hash,
+                                counted_gpu_seconds=dt,
+                            )
                 else:
+                    report_complete = False
+                    needs_checkpoint_eval = True
                     entry = dict(
                         status="missing",
                         iteration=common_iteration,
@@ -889,10 +1166,12 @@ def build_equal_iteration_report(
         )
 
     return dict(
+        complete=report_complete,
+        needs_checkpoint_eval=needs_checkpoint_eval,
         a0_iterations=a0_iters,
         min_completed_iteration=min_final,
         common_iteration=common_iteration,
-        eval_seconds=round(eval_seconds, 2),
+        eval_seconds=round(eval_seconds, 4),
         arms=arms_out,
     )
 
@@ -908,20 +1187,25 @@ class ArchBundle:
         offer_model: str,
         dev: torch.device,
         *,
+        p4_state: str | Path | None = None,
         toy: bool = False,
         vrpo_hours: float = VRPO_COUNTED_HOURS,
         parity_threshold: float | None = None,
         root: Path | None = None,
         save_minutes: float = SAVE_MINUTES,
         stop_flag: _StopFlag | None = None,
+        allow_export_gpu_mismatch: bool = False,
     ):
         self.drive = Path(drive)
         self.root = Path(root) if root is not None else (self.drive / ROOT)
         self.p4_best = Path(p4_best)
+        self.p4_state = Path(p4_state) if p4_state is not None else (None if toy else (self.drive / P4_STATE_REL))
         self.parent = Path(parent)
         self.offer_model = offer_model or ""
         self.dev = torch.device(dev)
+        self.runtime_fp = configure_runtime(self.dev, tf32=True)
         self.toy = toy
+        self.allow_export_gpu_mismatch = bool(allow_export_gpu_mismatch)
         self.arms = TOY_ARMS if toy else ARMS
         self.vrpo_budget_hours = float(vrpo_hours)
         self.vrpo_budget_seconds = float(vrpo_hours) * 3600.0
@@ -933,16 +1217,30 @@ class ArchBundle:
             else (-1.0 if toy else PARITY_THRESHOLD)
         )
         self.toy_vrpo_iters = 3
+        self.p4_state_iteration = TOY_P4_STATE_ITERATION if toy else P4_STATE_ITERATION
         self.base, self.pairs, self.chunk = (8, 8, 4) if toy else (32768, 10000, 4096)
         self.parity_base = 8 if toy else 32768
         self.parity_chunk = 4 if toy else 4096
         self.visits = lockstep.ScoreVisits(bundle.VISITS)
         self.table = Equity.load(EQUITY).table
 
+    def _resolve_p4_state(self) -> tuple[Path, dict]:
+        """Resolve and validate the P4 training state for shared critic initialization (Finding I)."""
+        if self.p4_state is None:
+            # Toy mode without an explicit p4_state: lazily build a deterministic toy P4 state inside root.
+            self.root.mkdir(parents=True, exist_ok=True)
+            toy_state_dir = _build_toy_p4_state(self.root / "_toy_p4_state", self.p4_best, self.parent, self.dev)
+            return resolve_p4_state(toy_state_dir, expected_iteration=self.p4_state_iteration)
+        return resolve_p4_state(self.p4_state, expected_iteration=self.p4_state_iteration)
+
     # --------------------------------------------------- frozen experiment id
     def _experiment_manifest(self) -> dict:
+        _, p4_state_info = self._resolve_p4_state()
         return dict(
             p4_best_sha256=sha256(self.p4_best),
+            p4_state_sha256=p4_state_info["sha256"],
+            p4_state_iteration=p4_state_info["iteration"],
+            p4_state_critic_config=p4_state_info["critic_config"],
             parent_sha256=sha256(self.parent),
             offer_model_present=bool(self.offer_model),
             offer_sha256=sha256(self.offer_model) if self.offer_model else None,
@@ -966,23 +1264,49 @@ class ArchBundle:
         )
 
     def _ensure_experiment_manifest(self) -> dict:
-        """Freeze and validate shared experiment inputs across every part and session (Finding 5)."""
+        """Freeze and validate shared experiment inputs across every part and session (Finding 5 & commit pin)."""
         self.root.mkdir(parents=True, exist_ok=True)
         path = self.root / "experiment_manifest.json"
+        rev_path = self.root / "code_revision.txt"
         current = self._experiment_manifest()
         saved = read_json(path)
         if saved is None:
             write_json(path, current)
+            rev = current.get("code_revision")
+            if rev and rev != "unknown":
+                tmp = rev_path.with_name(rev_path.name + ".tmp")
+                tmp.write_text(rev + "\n")
+                tmp.replace(rev_path)
             return current
         if saved != current:
             diffs = [k for k in sorted(set(saved) | set(current)) if saved.get(k) != current.get(k)]
             raise ValueError(
                 f"{path}: shared experiment inputs differ from saved experiment manifest ({', '.join(diffs)})"
             )
+        rev = current.get("code_revision")
+        if rev and rev != "unknown":
+            if rev_path.is_file():
+                pinned = rev_path.read_text().strip()
+                if pinned and pinned != rev:
+                    raise ValueError(f"{rev_path}: pinned code revision {pinned!r} differs from current {rev!r}")
+            else:
+                tmp = rev_path.with_name(rev_path.name + ".tmp")
+                tmp.write_text(rev + "\n")
+                tmp.replace(rev_path)
         return saved
 
-    def _check_vrpo_gpu_consistency(self, *, current_arm: str | None = None, require_gpu: str | None = None) -> dict[str, str]:
-        """Verify all non-skipped VRPO arms used the exact same GPU model (Finding 13)."""
+    def _check_vrpo_gpu_consistency(
+        self,
+        *,
+        current_arm: str | None = None,
+        require_gpu: str | None = None,
+        allow_current_mismatch: bool = False,
+    ) -> dict[str, str]:
+        """Verify all non-skipped VRPO arms used the exact same GPU model (Findings 13 & E).
+
+        Never overwrites a previously recorded GPU name for `current_arm`. Refuses if `require_gpu`
+        differs from `current_arm`'s recorded VRPO GPU unless `allow_current_mismatch=True`.
+        """
         gpus: dict[str, str] = {}
         for arm in ARM_NAMES:
             inputs = read_json(self.root / f"vrpo_{arm}/inputs.json")
@@ -1005,7 +1329,19 @@ class ArchBundle:
             elif res and res.get("complete"):
                 raise ValueError(f"vrpo_{arm}: completed VRPO result is missing recorded gpu_name")
         if current_arm is not None and require_gpu is not None:
-            gpus[current_arm] = require_gpu
+            if current_arm in gpus:
+                if gpus[current_arm] != require_gpu and not allow_current_mismatch:
+                    raise ValueError(
+                        f"vrpo_{current_arm}: current GPU {require_gpu!r} differs from recorded VRPO GPU "
+                        f"{gpus[current_arm]!r}; refusing to mix GPUs on the same arm"
+                    )
+            else:
+                check_gpus = {**gpus, current_arm: require_gpu}
+                if len(set(check_gpus.values())) > 1:
+                    raise ValueError(
+                        f"VRPO arms ran on different GPU models ({check_gpus}); "
+                        "every arm's VRPO must run on the same GPU model"
+                    )
         unique = sorted(set(gpus.values()))
         if len(unique) > 1:
             raise ValueError(
@@ -1014,24 +1350,44 @@ class ArchBundle:
         return gpus
 
     def _check_teacher_trajectory_equivalence(self) -> dict:
-        """Verify completed distillation arms that used P4 saw identical teacher trajectories (Finding 7)."""
+        """Verify completed distillation arms saw identical teacher trajectories, exact targets,
+        and runtime fingerprints (Findings 7 & G)."""
         digests: dict[str, str] = {}
         target_digests: dict[str, str] = {}
+        runtimes: dict[str, dict] = {}
         for arm in ARM_NAMES:
             d = read_json(self.root / f"distill_{arm}/result.json")
             if d and d.get("complete") and d.get("teacher_dataset_sha256"):
                 digests[arm] = d["teacher_dataset_sha256"]
                 if d.get("teacher_targets_sha256"):
                     target_digests[arm] = d["teacher_targets_sha256"]
-        if len(set(digests.values())) > 1:
+                fp = d.get("runtime_fingerprint")
+                if fp is not None:
+                    runtimes[arm] = fp
+        trajectory_match = len(set(digests.values())) <= 1
+        targets_exact_match = len(set(target_digests.values())) <= 1 if target_digests else None
+        runtime_match = len({json.dumps(fp, sort_keys=True) for fp in runtimes.values()}) <= 1 if runtimes else None
+        if not trajectory_match:
             raise ValueError(
                 f"Distillation teacher trajectories differed across arms: {digests}; "
                 "all arms must distil on identical teacher trajectories"
             )
+        if targets_exact_match is False:
+            raise ValueError(
+                f"Distillation exact teacher targets differed across arms: {target_digests}; "
+                "refusing to combine arms with differing teacher targets"
+            )
+        if runtime_match is False:
+            raise ValueError(
+                f"Distillation runtime fingerprints differed across arms: {list(runtimes.keys())}; "
+                "refusing to combine arms distilled under different runtimes"
+            )
         return dict(
             arms=digests,
-            trajectory_match=len(set(digests.values())) <= 1,
-            targets_exact_match=len(set(target_digests.values())) <= 1 if target_digests else None,
+            target_arms=target_digests,
+            trajectory_match=trajectory_match,
+            targets_exact_match=targets_exact_match,
+            runtime_match=runtime_match,
         )
 
     # ---------------------------------------------------------- shared screen
@@ -1046,8 +1402,11 @@ class ArchBundle:
     ) -> dict:
         """Store per-deal screen chunks with full provenance, cooperative stop, and clean compute timing."""
         deadline = _wrap_deadline(until, self.stop_flag)
+        runtime_fp = configure_runtime(self.dev, tf32=True)
         native.set_offer_model(None)
-        base_hashes = dict(actor_sha256=sha256(actor), parent_sha256=sha256(self.parent), **extra_hashes)
+        hashes_with_rt = dict(extra_hashes)
+        hashes_with_rt.setdefault("runtime_fingerprint", runtime_fp)
+        base_hashes = dict(actor_sha256=sha256(actor), parent_sha256=sha256(self.parent), **hashes_with_rt)
         a, b = (symmetry.load_net(str(path), self.dev) for path in (actor, self.parent))
         if (base_hashes["actor_sha256"], base_hashes["parent_sha256"]) != (sha256(actor), sha256(self.parent)):
             raise ValueError("screen actor or parent changed while loading")
@@ -1070,6 +1429,8 @@ class ArchBundle:
                 provenance = bundle.chunk_provenance(base_hashes, mode, start, n, seeds[mode])
                 if data is not None and "provenance" in data:
                     bundle.check_chunk(path, data, provenance, mode)
+                    if data.get("runtime_fingerprint") is not None and data["runtime_fingerprint"] != hashes_with_rt["runtime_fingerprint"]:
+                        raise ValueError(f"{path}: screen chunk runtime_fingerprint differs from current runtime")
                     counted_s += float(data.get("counted_gpu_seconds", 0.0))
                 else:
                     if time.monotonic() >= deadline:
@@ -1087,7 +1448,15 @@ class ArchBundle:
                     device.synchronize(self.dev)
                     dt = time.perf_counter() - t0
                     counted_s += dt
-                    write_json(path, dict(**data, provenance=provenance, counted_gpu_seconds=dt))
+                    write_json(
+                        path,
+                        dict(
+                            **data,
+                            provenance=provenance,
+                            runtime_fingerprint=hashes_with_rt["runtime_fingerprint"],
+                            counted_gpu_seconds=dt,
+                        ),
+                    )
                     print(f"{actor.name} {mode} {start + n:,}/{size:,}", flush=True)
                 values.extend(data["values"])
                 lengths.extend(data.get("lengths", []))
@@ -1101,12 +1470,14 @@ class ArchBundle:
     def _parity_gate(self, student_path: Path, out: Path, until: float | _Deadline) -> dict:
         """Paired 0-0 screen of `student_path` directly against `p4_best` with full provenance."""
         deadline = _wrap_deadline(until, self.stop_flag)
+        runtime_fp = configure_runtime(self.dev, tf32=True)
         native.set_offer_model(None)
         hashes = dict(
             actor_sha256=sha256(student_path),
             parent_sha256=sha256(self.p4_best),
             equity_sha256=sha256(EQUITY),
             code_revision=_git_revision(),
+            runtime_fingerprint=runtime_fp,
         )
         manifest = dict(
             mode="zero",
@@ -1148,8 +1519,13 @@ class ArchBundle:
                 counted_s += float(data.get("counted_gpu_seconds", 0.0))
             else:
                 if time.monotonic() >= deadline:
-                    return dict(complete=False, completed_deals=len(values), size=self.parity_base,
-                                counted_gpu_seconds=counted_s)
+                    return dict(
+                        complete=False,
+                        completed_deals=len(values),
+                        size=self.parity_base,
+                        runtime_fingerprint=runtime_fp,
+                        counted_gpu_seconds=counted_s,
+                    )
                 device.synchronize(self.dev)
                 t0 = time.perf_counter()
                 v = lockstep.duplicate_eval(env, ca, cb, n, 3, C.c_uint64(provenance["seed"]),
@@ -1157,7 +1533,12 @@ class ArchBundle:
                 device.synchronize(self.dev)
                 dt = time.perf_counter() - t0
                 counted_s += dt
-                data = dict(values=v.tolist(), provenance=provenance, counted_gpu_seconds=dt)
+                data = dict(
+                    values=v.tolist(),
+                    provenance=provenance,
+                    runtime_fingerprint=runtime_fp,
+                    counted_gpu_seconds=dt,
+                )
                 write_json(path, data)
                 print(f"parity_gate {student_path.parent.name} zero {start + n:,}/{self.parity_base:,}", flush=True)
             values.extend(data["values"])
@@ -1170,6 +1551,7 @@ class ArchBundle:
             ci95=[mean - half, mean + half],
             half_width=half,
             n=self.parity_base,
+            runtime_fingerprint=runtime_fp,
             counted_gpu_seconds=counted_s,
         )
 
@@ -1224,6 +1606,7 @@ class ArchBundle:
         if arm not in ARM_NAMES:
             raise ValueError(f"unknown arm {arm!r}")
         self._ensure_experiment_manifest()
+        runtime_fp = configure_runtime(self.dev, tf32=True)
         out = self.root / f"distill_{arm}"
         out.mkdir(parents=True, exist_ok=True)
         result_path = out / "result.json"
@@ -1235,18 +1618,25 @@ class ArchBundle:
             if not student_dst.is_file() or sha256(student_dst) != existing.get("student_sha256"):
                 raise ValueError(f"distill_{arm}: student.pt missing or differs from recorded student_sha256")
             gate_manifest = read_json(out / "parity_gate/seed_manifest.json")
-            if gate_manifest is not None:
-                if gate_manifest.get("actor_sha256") != existing.get("student_sha256"):
-                    raise ValueError(f"distill_{arm}: parity gate manifest actor_sha256 differs from student_sha256")
-                if gate_manifest.get("parent_sha256") != sha256(self.p4_best):
-                    raise ValueError(f"distill_{arm}: parity gate manifest parent_sha256 differs from P4 best")
-            self._check_teacher_trajectory_equivalence()
+            if gate_manifest is None:
+                raise ValueError(f"distill_{arm}: missing parity_gate/seed_manifest.json")
+            if gate_manifest.get("actor_sha256") != existing.get("student_sha256"):
+                raise ValueError(f"distill_{arm}: parity gate manifest actor_sha256 differs from student_sha256")
+            if gate_manifest.get("parent_sha256") != sha256(self.p4_best):
+                raise ValueError(f"distill_{arm}: parity gate manifest parent_sha256 differs from P4 best")
+            eq = self._check_teacher_trajectory_equivalence()
+            if not eq["trajectory_match"] or eq["targets_exact_match"] is False:
+                raise ValueError(f"distill_{arm}: teacher trajectory/target equivalence failed ({eq})")
             return existing
+
+        if existing and existing.get("runtime_fingerprint") is not None and existing["runtime_fingerprint"] != runtime_fp:
+            raise ValueError(
+                f"distill_{arm}: current runtime_fingerprint differs from prior incomplete distillation run"
+            )
 
         deadline = _wrap_deadline(until, self.stop_flag)
         parity_deadline = deadline if parity_until is None else _wrap_deadline(parity_until, self.stop_flag)
         gpu_name = _gpu_name(self.dev)
-        runtime = _runtime_signature(self.dev)
 
         cfg = self._distill_config(self.p4_best, self.arms[arm], DISTILL_SEED)
         distill_dir = out / "fit"
@@ -1263,7 +1653,7 @@ class ArchBundle:
                 complete=False,
                 arm=arm,
                 gpu_name=gpu_name,
-                runtime=runtime,
+                runtime=runtime_fp,
                 student_config=arch.model_config(self.arms[arm]),
                 teacher_sha256=sha256(self.p4_best),
                 **fp_summary,
@@ -1290,7 +1680,7 @@ class ArchBundle:
                 complete=False,
                 arm=arm,
                 gpu_name=gpu_name,
-                runtime=runtime,
+                runtime=runtime_fp,
                 student_config=arch.model_config(self.arms[arm]),
                 teacher_sha256=sha256(self.p4_best),
                 **fp_summary,
@@ -1305,14 +1695,17 @@ class ArchBundle:
             write_json(result_path, res)
             return res
 
-        measurements = measure_actor(student_dst, self.dev, games=4 if self.toy else 32, cpu_iters=2 if self.toy else 8)
+        student_sha = sha256(student_dst)
+        measurements, _ = _safe_measure_actor(
+            student_dst, self.dev, games=4 if self.toy else 32, cpu_iters=2 if self.toy else 8, actor_sha256=student_sha
+        )
         res = dict(
             complete=True,
             arm=arm,
             gpu_name=gpu_name,
-            runtime=runtime,
+            runtime=runtime_fp,
             student_config=arch.model_config(self.arms[arm]),
-            student_sha256=sha256(student_dst),
+            student_sha256=student_sha,
             teacher_sha256=sha256(self.p4_best),
             **fp_summary,
             distill=fit_report,
@@ -1324,13 +1717,17 @@ class ArchBundle:
             **_accumulate_wall(existing, time.perf_counter() - t_wall),
         )
         write_json(result_path, res)
-        self._check_teacher_trajectory_equivalence()
+        eq = self._check_teacher_trajectory_equivalence()
+        if not eq["trajectory_match"] or eq["targets_exact_match"] is False:
+            raise ValueError(f"distill_{arm}: teacher trajectory/target equivalence failed ({eq})")
         return res
 
     # ------------------------------------------------------------------ VRPO
     def _vrpo_config(self, arm: str, student_path: Path) -> vrpo_gpu.Config:
+        p4_state_path, _ = self._resolve_p4_state()
         cfg = vrpo_gpu.Config(
             init=str(student_path),
+            critic_init=str(p4_state_path),
             actor_config=dict(self.arms[arm]),
             panel=str(self.parent),
             offer_model=self.offer_model,
@@ -1351,8 +1748,8 @@ class ArchBundle:
             ema_decay=0.995,
             games_per_iter=8 if self.toy else 65536,
             minibatch=64 if self.toy else 65536,
-            warmup_min=1 if self.toy else 40,
-            warmup_max=1 if self.toy else 120,
+            warmup_min=0,
+            warmup_max=0,
             save_minutes=math.inf,
             milestone_every=0,
         )
@@ -1364,11 +1761,15 @@ class ArchBundle:
         return out / "evaluations" / f"actor_{iteration:06d}.pt"
 
     def _vrpo_inputs_record(self, arm: str, student_path: Path, cfg: vrpo_gpu.Config) -> dict:
+        _, p4_state_info = self._resolve_p4_state()
         return dict(
             arm=arm,
             gpu_name=_gpu_name(self.dev),
+            runtime_fingerprint=runtime_fingerprint(self.dev),
             actor_config=arch.model_config(self.arms[arm]),
             student_sha256=sha256(student_path),
+            p4_state_sha256=p4_state_info["sha256"],
+            p4_state_iteration=p4_state_info["iteration"],
             parent_sha256=sha256(self.parent),
             offer_sha256=sha256(self.offer_model) if self.offer_model else None,
             equity_sha256=sha256(EQUITY),
@@ -1379,7 +1780,7 @@ class ArchBundle:
         )
 
     def _verify_parity_authorized_student(self, arm: str, distill_res: dict, student_path: Path) -> None:
-        """Ensure the live student.pt hash matches the parity-approved student (Finding 4)."""
+        """Ensure the live student.pt hash matches the parity-approved student and parity manifest (Findings 4 & 13)."""
         recorded_student = distill_res.get("student_sha256")
         if not recorded_student:
             raise ValueError(f"distill_{arm}/result.json is missing student_sha256")
@@ -1390,22 +1791,48 @@ class ArchBundle:
             raise ValueError(
                 f"vrpo_{arm}: live student.pt ({live_hash}) differs from parity-approved student_sha256 ({recorded_student})"
             )
-        gate_manifest = read_json(self.root / f"distill_{arm}/parity_gate/seed_manifest.json")
-        if gate_manifest is not None:
-            if gate_manifest.get("actor_sha256") != live_hash:
-                raise ValueError(f"vrpo_{arm}: student.pt hash differs from parity_gate/seed_manifest.json")
-            if gate_manifest.get("parent_sha256") != sha256(self.p4_best):
-                raise ValueError(f"vrpo_{arm}: parity gate P4 hash differs from current P4 best")
+        gate_manifest_path = self.root / f"distill_{arm}/parity_gate/seed_manifest.json"
+        gate_manifest = read_json(gate_manifest_path)
+        if gate_manifest is None:
+            raise ValueError(
+                f"vrpo_{arm}: missing {gate_manifest_path}; refusing to start VRPO without independent parity manifest"
+            )
+        if gate_manifest.get("actor_sha256") != live_hash:
+            raise ValueError(f"vrpo_{arm}: student.pt hash differs from parity_gate/seed_manifest.json")
+        if gate_manifest.get("parent_sha256") != sha256(self.p4_best):
+            raise ValueError(f"vrpo_{arm}: parity gate P4 hash differs from current P4 best")
+        if gate_manifest.get("equity_sha256") != sha256(EQUITY):
+            raise ValueError(f"vrpo_{arm}: parity gate equity_sha256 differs from current equity table")
+        if gate_manifest.get("code_revision") != _git_revision():
+            raise ValueError(f"vrpo_{arm}: parity gate code_revision differs from current checkout")
+
+    def _validate_vrpo_inputs(
+        self,
+        arm: str,
+        saved_inputs: dict | None,
+        expected_inputs: dict,
+        *,
+        allow_gpu_mismatch: bool = False,
+    ) -> None:
+        if saved_inputs is None:
+            raise ValueError(f"vrpo_{arm}: missing inputs.json")
+        ignored = {"gpu_name", "runtime_fingerprint"} if allow_gpu_mismatch else set()
+        diffs = [
+            k
+            for k in sorted(set(saved_inputs) | set(expected_inputs))
+            if k not in ignored and saved_inputs.get(k) != expected_inputs.get(k)
+        ]
+        if diffs:
+            raise ValueError(f"vrpo_{arm}: inputs differ from saved run ({', '.join(diffs)})")
 
     def _open_vrpo(self, arm: str, student_path: Path, out: Path) -> vrpo_gpu.Learner:
         cfg = self._vrpo_config(arm, student_path)
         inputs_path = out / "inputs.json"
         hashes = self._vrpo_inputs_record(arm, student_path, cfg)
         saved_inputs = read_json(inputs_path)
-        if saved_inputs is not None and saved_inputs != hashes:
-            diffs = [k for k in sorted(set(saved_inputs) | set(hashes)) if saved_inputs.get(k) != hashes.get(k)]
-            raise ValueError(f"vrpo_{arm}: inputs differ from saved run ({', '.join(diffs)})")
-        if saved_inputs is None:
+        if saved_inputs is not None:
+            self._validate_vrpo_inputs(arm, saved_inputs, hashes, allow_gpu_mismatch=False)
+        else:
             write_json(inputs_path, hashes)
         learner = vrpo_gpu.Learner(cfg, out, self.dev)
         # Drop any orphaned evaluation actors written after the last committed checkpoint.
@@ -1419,17 +1846,29 @@ class ArchBundle:
             eq_actor.unlink()
         return learner
 
+    def _vrpo_budget_status(self, vrpo_res: dict | None, fit: dict | None) -> str:
+        """Classify an arm's VRPO budget status as completed_budget, guard_stopped, or incomplete (Finding A)."""
+        if not vrpo_res or not vrpo_res.get("complete") or vrpo_res.get("skipped") or fit is None:
+            return "incomplete"
+        counted = float(fit.get("counted_gpu_seconds", 0.0))
+        budget = float(fit.get("budget_seconds", self.vrpo_budget_seconds))
+        toy_proxy = self.toy and fit.get("stop") == "toy iteration limit"
+        if counted >= budget or toy_proxy:
+            return "completed_budget"
+        if fit.get("stopped_by_guard"):
+            return "guard_stopped"
+        return "incomplete"
+
     def _verify_vrpo_complete_eligibility(self, arm: str, vrpo_res: dict, fit: dict | None) -> None:
         """Enforce Finding 1: under-budget arms (other than guard stops) must never be screened."""
         if not vrpo_res or not vrpo_res.get("complete"):
             raise RuntimeError(f"finish vrpo_{arm} before running screen")
         if fit is None:
             raise RuntimeError(f"vrpo_{arm} is missing fit.json")
-        stopped_by_guard = bool(fit.get("stopped_by_guard"))
-        counted = float(fit.get("counted_gpu_seconds", 0.0))
-        budget = float(fit.get("budget_seconds", self.vrpo_budget_seconds))
-        toy_proxy = self.toy and fit.get("stop") == "toy iteration limit"
-        if not (stopped_by_guard or counted >= budget or toy_proxy):
+        status = self._vrpo_budget_status(vrpo_res, fit)
+        if status == "incomplete":
+            counted = float(fit.get("counted_gpu_seconds", 0.0))
+            budget = float(fit.get("budget_seconds", self.vrpo_budget_seconds))
             raise RuntimeError(
                 f"vrpo_{arm} ended under budget ({counted:.1f}s < {budget:.1f}s) without the guard "
                 f"(stop={fit.get('stop')!r}) and must not be screened"
@@ -1442,10 +1881,12 @@ class ArchBundle:
         *,
         max_iters: int | None = None,
         iteration_limit: int | None = None,
+        allow_export_gpu_mismatch: bool | None = None,
     ) -> dict:
         if arm not in ARM_NAMES:
             raise ValueError(f"unknown arm {arm!r}")
         self._ensure_experiment_manifest()
+        runtime_fp = configure_runtime(self.dev, tf32=True)
         gpu_name = _gpu_name(self.dev)
         out = self.root / f"vrpo_{arm}"
         out.mkdir(parents=True, exist_ok=True)
@@ -1463,6 +1904,7 @@ class ArchBundle:
                 complete=True,
                 arm=arm,
                 gpu_name=gpu_name,
+                runtime_fingerprint=runtime_fp,
                 skipped=True,
                 status="distillation failure",
                 reason="parity gate failed; arm stopped before VRPO",
@@ -1476,7 +1918,21 @@ class ArchBundle:
 
         student_path = self.root / f"distill_{arm}/student.pt"
         self._verify_parity_authorized_student(arm, distill_res, student_path)
-        self._check_vrpo_gpu_consistency(current_arm=arm, require_gpu=gpu_name)
+
+        fit_path = out / "fit.json"
+        fit = read_json(fit_path)
+        allow_mismatch = bool(
+            self.allow_export_gpu_mismatch if allow_export_gpu_mismatch is None else allow_export_gpu_mismatch
+        )
+        # Finding E: compare current GPU against the same arm's recorded VRPO GPU BEFORE opening,
+        # resuming, or taking the fit-only export path. Only allow mismatch on fit-only export when
+        # the explicit override is set, and never replace a recorded GPU name.
+        allow_fit_only_mismatch = bool(allow_mismatch and fit is not None)
+        self._check_vrpo_gpu_consistency(
+            current_arm=arm,
+            require_gpu=gpu_name,
+            allow_current_mismatch=allow_fit_only_mismatch,
+        )
 
         if existing and existing.get("complete"):
             if existing.get("skipped"):
@@ -1484,9 +1940,9 @@ class ArchBundle:
             cfg = self._vrpo_config(arm, student_path)
             expected_inputs = self._vrpo_inputs_record(arm, student_path, cfg)
             saved_inputs = read_json(out / "inputs.json")
-            if saved_inputs != expected_inputs:
-                raise ValueError(f"vrpo_{arm}: cached inputs differ from current inputs")
-            fit = read_json(out / "fit.json")
+            self._validate_vrpo_inputs(
+                arm, saved_inputs, expected_inputs, allow_gpu_mismatch=allow_fit_only_mismatch
+            )
             self._verify_vrpo_complete_eligibility(arm, existing, fit)
             best_actor = out / "best_actor.pt"
             if not best_actor.is_file() or sha256(best_actor) != existing.get("best_actor_sha256"):
@@ -1494,8 +1950,6 @@ class ArchBundle:
             return existing
 
         deadline = _wrap_deadline(until, self.stop_flag)
-        fit_path = out / "fit.json"
-        fit = read_json(fit_path)
         a0_fit = read_json(self.root / "vrpo_a0/fit.json")
         a0_iterations = a0_fit["iterations"] if (a0_fit and arm != "a0") else None
 
@@ -1570,6 +2024,7 @@ class ArchBundle:
                     complete=False,
                     arm=arm,
                     gpu_name=gpu_name,
+                    runtime_fingerprint=runtime_fp,
                     skipped=False,
                     status="incomplete" if ended_by_iter_limit else "in_progress",
                     reason=(
@@ -1592,6 +2047,12 @@ class ArchBundle:
                     learner.save()
                 raise RuntimeError(f"vrpo_{arm} reached its budget before finishing critic warm-up")
 
+            # Finding F: save the budget-reaching learner state BEFORE starting any extra terminal monitor,
+            # so a deadline or signal cannot lose the final iteration and resume can finish the terminal monitor.
+            if dirty:
+                learner.save()
+                dirty = False
+
             # Finding 3: always run one monitor evaluation at the end of the counted budget
             # so the terminal actor is a candidate under P4's best-monitor rule.
             terminal_eval_ran = False
@@ -1601,6 +2062,29 @@ class ArchBundle:
                 and "eval" in learner.last_row
             )
             if not last_row_has_eval:
+                if time.monotonic() >= deadline:
+                    res = dict(
+                        complete=False,
+                        arm=arm,
+                        gpu_name=gpu_name,
+                        runtime_fingerprint=runtime_fp,
+                        skipped=False,
+                        status="in_progress",
+                        reason=(
+                            "paused by signal before terminal monitor evaluation"
+                            if self.stop_flag
+                            else "paused at deadline before terminal monitor evaluation"
+                        ),
+                        pending_terminal_eval=True,
+                        paused_by_signal=self.stop_flag.signum if self.stop_flag else None,
+                        iterations=learner.iteration,
+                        actor_iterations=learner.actor_iters,
+                        counted_gpu_seconds=float(learner.counted_gpu_seconds),
+                        budget_seconds=self.vrpo_budget_seconds,
+                        **_accumulate_wall(existing, time.perf_counter() - t_wall),
+                    )
+                    write_json(result_path, res)
+                    return res
                 term_row = (
                     dict(learner.last_row)
                     if (learner.last_row is not None and learner.last_row.get("iteration") == learner.iteration)
@@ -1614,6 +2098,7 @@ class ArchBundle:
                 learner.last_row = term_row
                 learner._repair_log()
                 terminal_eval_ran = True
+                dirty = True
             term_eval_path = self._eval_actor_path(out, learner.iteration)
             if terminal_eval_ran or not term_eval_path.is_file():
                 checkpoint.atomic_save(
@@ -1630,8 +2115,10 @@ class ArchBundle:
             if learner.best["iteration"] is None:
                 raise RuntimeError(f"vrpo_{arm} finished without a monitor evaluation")
 
-            # Always commit final checkpoint and exports at budget end (Finding 14).
-            learner.save()
+            # Always commit final checkpoint (if modified by terminal eval) and exports at budget end (Finding 14).
+            if dirty:
+                learner.save()
+                dirty = False
             learner.save_ema()
             final_payload = dict(
                 config=learner.actor.config,
@@ -1655,10 +2142,14 @@ class ArchBundle:
             _copy_atomic(selected_path, best_actor)
             selected_sha = sha256(best_actor)
             budget_delta = float(learner.counted_gpu_seconds) - self.vrpo_budget_seconds
+            _, p4_state_info = self._resolve_p4_state()
 
             fit = dict(
                 arm=arm,
                 gpu_name=gpu_name,
+                runtime_fingerprint=runtime_fp,
+                p4_state_sha256=p4_state_info["sha256"],
+                p4_state_iteration=p4_state_info["iteration"],
                 actor_config=learner.actor.config,
                 iterations=learner.iteration,
                 actor_iterations=learner.actor_iters,
@@ -1681,6 +2172,24 @@ class ArchBundle:
             )
             write_json(fit_path, fit)
             del learner
+            recorded_gpu = gpu_name
+            recorded_rt = runtime_fp
+        else:
+            # Fit-only recovery path: validate saved inputs and NEVER replace the recorded VRPO GPU name (Finding E).
+            cfg = self._vrpo_config(arm, student_path)
+            expected_inputs = self._vrpo_inputs_record(arm, student_path, cfg)
+            saved_inputs = read_json(out / "inputs.json")
+            self._validate_vrpo_inputs(
+                arm, saved_inputs, expected_inputs, allow_gpu_mismatch=allow_fit_only_mismatch
+            )
+            recorded_gpu = fit.get("gpu_name") or (saved_inputs or {}).get("gpu_name")
+            if not recorded_gpu:
+                raise ValueError(f"vrpo_{arm}: fit.json and inputs.json are missing recorded gpu_name")
+            if recorded_gpu != gpu_name and not allow_fit_only_mismatch:
+                raise ValueError(
+                    f"vrpo_{arm}: current GPU {gpu_name!r} differs from recorded VRPO GPU {recorded_gpu!r}"
+                )
+            recorded_rt = fit.get("runtime_fingerprint") or (saved_inputs or {}).get("runtime_fingerprint") or runtime_fp
 
         # Rebuild best_actor.pt atomically from the committed monitor evaluation checkpoint.
         selected = self._eval_actor_path(out, fit["best"]["iteration"])
@@ -1691,10 +2200,18 @@ class ArchBundle:
         if fit.get("selected_checkpoint_sha256") and fit["selected_checkpoint_sha256"] != selected_sha:
             raise ValueError(f"vrpo_{arm}: selected checkpoint hash changed after fit completed")
 
+        extra_gpu_fields = {}
+        if recorded_gpu != gpu_name:
+            extra_gpu_fields["export_gpu_name"] = gpu_name
+            extra_gpu_fields["gpu_names"] = [recorded_gpu, gpu_name]
+            extra_gpu_fields["export_runtime_fingerprint"] = runtime_fp
+
         res = dict(
             complete=True,
             arm=arm,
-            gpu_name=gpu_name,
+            gpu_name=recorded_gpu,
+            runtime_fingerprint=recorded_rt,
+            **extra_gpu_fields,
             skipped=False,
             status=fit["stop"] if fit.get("stopped_by_guard") else "complete",
             stop=fit["stop"],
@@ -1748,7 +2265,10 @@ class ArchBundle:
 
     def screen(self, until: float | _Deadline) -> dict:
         self._ensure_experiment_manifest()
-        self._check_teacher_trajectory_equivalence()
+        eq = self._check_teacher_trajectory_equivalence()
+        if not eq["trajectory_match"] or eq["targets_exact_match"] is False:
+            raise ValueError(f"screen: teacher trajectory/target equivalence failed ({eq})")
+        runtime_fp = configure_runtime(self.dev, tf32=True)
         gpu_name = _gpu_name(self.dev)
         out = self.root / "screen"
         out.mkdir(parents=True, exist_ok=True)
@@ -1760,6 +2280,7 @@ class ArchBundle:
             equity_sha256=sha256(EQUITY),
             visits_sha256=sha256(bundle.VISITS),
             code_revision=_git_revision(),
+            runtime_fingerprint=runtime_fp,
         )
         manifest = dict(
             seeds=SCREEN_SEEDS,
@@ -1793,24 +2314,35 @@ class ArchBundle:
         if complete:
             meas_path = out / "measurements.json"
             cached = read_json(meas_path) or {}
-            measurements = {}
+            measurements = dict(cached)
             for name, actor_path in actors.items():
                 digest = manifest["actors"][name]
-                if cached.get(name, {}).get("actor_sha256") == digest:
-                    measurements[name] = cached[name]
+                cached_entry = measurements.get(name)
+                if (
+                    isinstance(cached_entry, dict)
+                    and cached_entry.get("actor_sha256") == digest
+                    and cached_entry.get("status", "ok") == "ok"
+                ):
+                    meas_counted += float(cached_entry.get("counted_gpu_seconds", 0.0))
                 else:
-                    t_m = time.perf_counter()
-                    measurements[name] = measure_actor(
-                        actor_path, self.dev, games=4 if self.toy else 32, cpu_iters=2 if self.toy else 8
+                    m, dt_m = _safe_measure_actor(
+                        actor_path,
+                        self.dev,
+                        games=4 if self.toy else 32,
+                        cpu_iters=2 if self.toy else 8,
+                        actor_sha256=digest,
                     )
-                    meas_counted += time.perf_counter() - t_m
-            write_json(meas_path, measurements)
+                    measurements[name] = m
+                    meas_counted += dt_m
+                    # Finding I: write each actor's measurement durably as it completes.
+                    write_json(meas_path, measurements)
 
         counted = sum(float(s.get("counted_gpu_seconds", 0.0)) for s in screens.values()) + meas_counted
         res = dict(
             complete=complete,
             status="complete" if complete else "in_progress",
             gpu_name=gpu_name,
+            runtime_fingerprint=runtime_fp,
             vrpo_gpu_names=vrpo_gpus,
             arms=list(actors.keys()),
             selected_checkpoints=dict(manifest["actors"]),
@@ -1826,10 +2358,17 @@ class ArchBundle:
         return res
 
     # ---------------------------------------------------------------- decide
-    def decide(self) -> dict:
+    def decide(
+        self,
+        until: float | _Deadline | None = None,
+        *,
+        allow_other_gpu: bool = False,
+    ) -> dict:
         self._ensure_experiment_manifest()
-        self._check_teacher_trajectory_equivalence()
-        vrpo_gpus = self._check_vrpo_gpu_consistency()
+        eq = self._check_teacher_trajectory_equivalence()
+        if not eq["trajectory_match"] or eq["targets_exact_match"] is False:
+            raise ValueError(f"decide: teacher trajectory/target equivalence failed ({eq})")
+        runtime_fp = configure_runtime(self.dev, tf32=True)
         t_wall = time.perf_counter()
         gpu_name = _gpu_name(self.dev)
         screen_dir = self.root / "screen"
@@ -1840,41 +2379,76 @@ class ArchBundle:
         manifest = read_json(manifest_path)
         if manifest is None:
             raise FileNotFoundError(manifest_path)
-        if manifest.get("parent_sha256") != sha256(self.parent):
-            raise ValueError("screen seed_manifest.json parent_sha256 differs from current parent")
-        if manifest["actors"].get("p4") != sha256(self.p4_best):
-            raise ValueError("screen seed_manifest.json p4 hash differs from current P4 best")
+
+        # Finding C: validate screen manifest arms, settings, and actor digests against the expected
+        # configuration and the committed VRPO selections (selected_checkpoint_sha256 of each arm).
+        actors, skipped_arms, arm_metadata, vrpo_gpus = self._collect_screen_actors()
+        expected_actors = {name: sha256(path) for name, path in actors.items()}
+        for arm in ARM_NAMES:
+            if arm in actors:
+                v_res = read_json(self.root / f"vrpo_{arm}/result.json")
+                rec_sha = (v_res or {}).get("selected_checkpoint_sha256")
+                if not rec_sha or rec_sha != expected_actors[arm]:
+                    raise ValueError(
+                        f"decide: vrpo_{arm} selected_checkpoint_sha256 ({rec_sha}) differs from screen actor"
+                    )
+        expected_manifest_core = dict(
+            seeds=SCREEN_SEEDS,
+            sizes=dict(zero=self.base, weighted=self.base, matches=self.pairs),
+            chunk=self.chunk,
+            parent_sha256=sha256(self.parent),
+            equity_sha256=sha256(EQUITY),
+            visits_sha256=sha256(bundle.VISITS),
+            code_revision=_git_revision(),
+            actors=expected_actors,
+        )
+        for key, expected_val in expected_manifest_core.items():
+            if manifest.get(key) != expected_val:
+                raise ValueError(f"decide: screen/seed_manifest.json {key!r} differs from expected/committed values")
+        if not isinstance(manifest.get("runtime_fingerprint"), dict) or not manifest["runtime_fingerprint"]:
+            raise ValueError("decide: screen/seed_manifest.json is missing runtime_fingerprint")
 
         values_by_arm = load_screen_values(screen_dir, manifest)
         distill_status = {}
         vrpo_stops = {}
+        budget_status = {}
         for arm in ARM_NAMES:
             d = read_json(self.root / f"distill_{arm}/result.json")
             distill_status[arm] = d.get("status", "unknown") if d else "missing"
             v = read_json(self.root / f"vrpo_{arm}/result.json")
+            fit = read_json(self.root / f"vrpo_{arm}/fit.json")
+            budget_status[arm] = self._vrpo_budget_status(v, fit)
             if v and not v.get("skipped"):
                 vrpo_stops[arm] = dict(
                     stop=v.get("stop"),
                     stopped_by_guard=bool(v.get("stopped_by_guard")),
+                    budget_status=budget_status[arm],
                     counted_gpu_seconds=v.get("counted_gpu_seconds"),
                     overshoot_seconds=v.get("overshoot_seconds"),
                     selected_checkpoint_sha256=v.get("selected_checkpoint_sha256") or v.get("best_actor_sha256"),
                 )
 
-        decision = apply_decision_rules(values_by_arm, distill_status=distill_status)
+        # Finding F: compute and write the formal decision FIRST from screen results only, before
+        # running any optional equal-iteration checkpoint evaluation.
+        decision = apply_decision_rules(
+            values_by_arm,
+            distill_status=distill_status,
+            budget_status=budget_status,
+        )
         winner = decision["winner"]
         winner_sha = manifest["actors"][winner] if winner is not None else None
-        eq_report = build_equal_iteration_report(
-            self.root,
-            parent=self.parent,
-            dev=self.dev,
-            eval_base=8 if self.toy else 2048,
-        )
         out = self.root / "decide"
         out.mkdir(parents=True, exist_ok=True)
         existing = read_json(out / "result.json")
+
+        offline_eq = build_equal_iteration_report(
+            self.root,
+            parent=self.parent,
+            eval_base=8 if self.toy else 2048,
+        )
         decision.update(
             gpu_name=gpu_name,
+            runtime_fingerprint=runtime_fp,
             vrpo_gpu_names=vrpo_gpus,
             vrpo_stops=vrpo_stops,
             p4_sha256=manifest["actors"]["p4"],
@@ -1883,11 +2457,33 @@ class ArchBundle:
             winner_sha256=winner_sha,
             selected_checkpoint_sha256=winner_sha,
             screen_manifest_sha256=sha256(manifest_path),
-            equal_iteration=eq_report,
-            counted_gpu_seconds=float(eq_report.get("eval_seconds", 0.0)),
+            equal_iteration=offline_eq,
+            counted_gpu_seconds=float(offline_eq.get("eval_seconds", 0.0)),
             **_accumulate_wall(existing, time.perf_counter() - t_wall),
         )
         write_json(out / "result.json", decision)
+
+        # Optional supplemental equal-iteration checkpoint evaluation runs AFTER formal decision is durable.
+        if offline_eq.get("needs_checkpoint_eval"):
+            # Finding F: apply GPU policy to any decide path that launches full-size inference.
+            if not self.toy:
+                check_gpu_policy(self.dev, allow_other_gpu=allow_other_gpu, require_bf16=True)
+            deadline = _wrap_deadline(math.inf if until is None else until, self.stop_flag)
+            eq_report = build_equal_iteration_report(
+                self.root,
+                parent=self.parent,
+                dev=self.dev,
+                eval_base=8 if self.toy else 2048,
+                until=deadline,
+                stop_flag=self.stop_flag,
+            )
+            decision.update(
+                equal_iteration=eq_report,
+                counted_gpu_seconds=float(eq_report.get("eval_seconds", 0.0)),
+                **_accumulate_wall(existing, time.perf_counter() - t_wall),
+            )
+            write_json(out / "result.json", decision)
+
         return decision
 
     # -------------------------------------------------------------- compress
@@ -1900,11 +2496,13 @@ class ArchBundle:
         screen_until: float | _Deadline | None = None,
     ) -> dict:
         self._ensure_experiment_manifest()
+        runtime_fp = configure_runtime(self.dev, tf32=True)
         gpu_name = _gpu_name(self.dev)
         out = self.root / "compress"
         out.mkdir(parents=True, exist_ok=True)
         result_path = out / "result.json"
         existing = read_json(result_path)
+        live_screen_manifest_sha: str | None = None
 
         if force_winner is not None:
             winner = force_winner
@@ -1918,22 +2516,41 @@ class ArchBundle:
             screen_manifest = read_json(screen_manifest_path)
             if screen_manifest is None:
                 raise FileNotFoundError(screen_manifest_path)
+            # Finding C: recompute screen manifest sha256 and compare with decision BEFORE both
+            # the skip path and the completed/new compression path.
+            recorded_screen_manifest_sha = decision.get("screen_manifest_sha256")
+            if not recorded_screen_manifest_sha:
+                raise ValueError("compress: decide/result.json is missing screen_manifest_sha256")
+            live_screen_manifest_sha = sha256(screen_manifest_path)
+            if live_screen_manifest_sha != recorded_screen_manifest_sha:
+                raise ValueError(
+                    f"compress: screen/seed_manifest.json ({live_screen_manifest_sha}) differs from "
+                    f"decision screen_manifest_sha256 ({recorded_screen_manifest_sha}); rerun decide"
+                )
             if decision.get("p4_sha256") != sha256(self.p4_best):
                 raise ValueError("compress: decision p4_sha256 differs from current P4 best")
             if decision.get("parent_sha256") != sha256(self.parent):
                 raise ValueError("compress: decision parent_sha256 differs from current parent")
             if not decision.get("run_compress"):
                 if existing and existing.get("complete") and existing.get("skipped"):
+                    if (
+                        existing.get("screen_manifest_sha256") is not None
+                        and existing.get("screen_manifest_sha256") != live_screen_manifest_sha
+                    ):
+                        raise ValueError("compress: cached skip result screen_manifest_sha256 differs from current screen")
                     return existing
                 res = dict(
                     complete=True,
                     skipped=True,
                     status="skipped",
                     gpu_name=gpu_name,
+                    runtime_fingerprint=runtime_fp,
+                    screen_manifest_sha256=live_screen_manifest_sha,
                     reason="no winner passed both pre-registered rules",
                     qualifies_for_mac_gates=False,
                     rule_text=PREREGISTERED_RULES,
                     preregistered_additions=PREREGISTERED_ADDITIONS,
+                    preregistered_additions_20261202=PREREGISTERED_ADDITIONS_20261202,
                     counted_gpu_seconds=0.0,
                     wall_seconds=0.0,
                     cumulative_wall_seconds=0.0,
@@ -1963,6 +2580,8 @@ class ArchBundle:
                     raise ValueError("compress: cached result winner/hash differs from decision")
                 if existing.get("p4_sha256") != sha256(self.p4_best):
                     raise ValueError("compress: cached result p4_sha256 differs from current P4 best")
+                if existing.get("screen_manifest_sha256") != live_screen_manifest_sha:
+                    raise ValueError("compress: cached result screen_manifest_sha256 differs from current screen")
                 comp_actor = out / "compressed_actor.pt"
                 if not comp_actor.is_file() or sha256(comp_actor) != existing.get("compressed_actor_sha256"):
                     raise ValueError("compress: compressed_actor.pt differs from recorded compressed_actor_sha256")
@@ -1985,6 +2604,8 @@ class ArchBundle:
                 skipped=False,
                 status="in_progress",
                 gpu_name=gpu_name,
+                runtime_fingerprint=runtime_fp,
+                screen_manifest_sha256=live_screen_manifest_sha,
                 winner=winner,
                 winner_sha256=expected_winner_sha,
                 p4_sha256=sha256(self.p4_best),
@@ -1992,6 +2613,7 @@ class ArchBundle:
                 qualifies_for_mac_gates=None,
                 rule_text=PREREGISTERED_RULES,
                 preregistered_additions=PREREGISTERED_ADDITIONS,
+                preregistered_additions_20261202=PREREGISTERED_ADDITIONS_20261202,
                 paused_by_signal=self.stop_flag.signum if self.stop_flag else None,
                 counted_gpu_seconds=float(fit_report["counted_gpu_seconds"]),
                 **_accumulate_wall(existing, time.perf_counter() - t_wall),
@@ -2010,6 +2632,7 @@ class ArchBundle:
             equity_sha256=sha256(EQUITY),
             visits_sha256=sha256(bundle.VISITS),
             code_revision=_git_revision(),
+            runtime_fingerprint=runtime_fp,
         )
         manifest = dict(
             winner=winner,
@@ -2044,6 +2667,8 @@ class ArchBundle:
                 skipped=False,
                 status="in_progress",
                 gpu_name=gpu_name,
+                runtime_fingerprint=runtime_fp,
+                screen_manifest_sha256=live_screen_manifest_sha,
                 winner=winner,
                 winner_sha256=expected_winner_sha,
                 p4_sha256=manifest["actors"]["p4"],
@@ -2052,6 +2677,7 @@ class ArchBundle:
                 qualifies_for_mac_gates=None,
                 rule_text=PREREGISTERED_RULES,
                 preregistered_additions=PREREGISTERED_ADDITIONS,
+                preregistered_additions_20261202=PREREGISTERED_ADDITIONS_20261202,
                 paused_by_signal=self.stop_flag.signum if self.stop_flag else None,
                 screen_counted_gpu_seconds=scr_counted,
                 counted_gpu_seconds=total_counted,
@@ -2063,17 +2689,22 @@ class ArchBundle:
         values = load_screen_values(screen_dir, manifest)
         contrast = compute_paired_contrast(values["compressed"], values["p4"])
         qualifies = passes_decision_rule(contrast)
-        t_m = time.perf_counter()
-        measurements = measure_actor(
-            compressed_actor, self.dev, games=4 if self.toy else 32, cpu_iters=2 if self.toy else 8
+        measurements, dt_m = _safe_measure_actor(
+            compressed_actor,
+            self.dev,
+            games=4 if self.toy else 32,
+            cpu_iters=2 if self.toy else 8,
+            actor_sha256=manifest["actors"]["compressed"],
         )
-        total_counted += time.perf_counter() - t_m
+        total_counted += dt_m
 
         res = dict(
             complete=True,
             skipped=False,
             status="complete",
             gpu_name=gpu_name,
+            runtime_fingerprint=runtime_fp,
+            screen_manifest_sha256=live_screen_manifest_sha,
             winner=winner,
             winner_sha256=manifest["winner_sha256"],
             selected_checkpoint_sha256=manifest["winner_sha256"],
@@ -2086,6 +2717,7 @@ class ArchBundle:
             measurements=measurements,
             rule_text=PREREGISTERED_RULES,
             preregistered_additions=PREREGISTERED_ADDITIONS,
+            preregistered_additions_20261202=PREREGISTERED_ADDITIONS_20261202,
             screen_counted_gpu_seconds=scr_counted,
             counted_gpu_seconds=total_counted,
             **_accumulate_wall(existing, time.perf_counter() - t_wall),
@@ -2199,6 +2831,7 @@ def summary(root: Path) -> dict:
         parity_gate_rule=PARITY_GATE_RULE,
         rule_text=PREREGISTERED_RULES,
         preregistered_additions=PREREGISTERED_ADDITIONS,
+        preregistered_additions_20261202=PREREGISTERED_ADDITIONS_20261202,
     )
     write_json(root / "SUMMARY.json", result)
     return result
@@ -2212,13 +2845,22 @@ def smoke(
     until: float | _Deadline,
     *,
     p4_best: Path | None = None,
+    p4_state: Path | None = None,
     stop_flag: _StopFlag | None = None,
 ) -> dict:
     """Exercise every bundle part at toy size with forced resume and A0==QNet verification."""
     t0 = time.perf_counter()
     dev = torch.device(dev)
+    runtime_fp = configure_runtime(dev, tf32=True)
     gpu_name = _gpu_name(dev)
     smoke_result_path = root / "smoke/result.json"
+    # Finding J: read prior smoke record before invalidation so wall time & invocations accumulate across reruns.
+    existing = read_json(smoke_result_path)
+    prev_cum_wall = float(
+        (existing or {}).get("cumulative_wall_seconds", (existing or {}).get("wall_seconds", 0.0)) or 0.0
+    )
+    prev_counted = float((existing or {}).get("counted_gpu_seconds", 0.0) or 0.0)
+    prev_inv = int((existing or {}).get("invocations", 0) or 0)
 
     # Finding 12: immediately invalidate any stale complete marker so a failed re-smoke cannot pass.
     write_json(
@@ -2227,7 +2869,11 @@ def smoke(
             complete=False,
             status="in_progress",
             gpu_name=gpu_name,
+            runtime_fingerprint=runtime_fp,
             code_revision=_git_revision(),
+            cumulative_wall_seconds=round(prev_cum_wall, 2),
+            counted_gpu_seconds=round(prev_counted, 2),
+            invocations=prev_inv,
         ),
     )
 
@@ -2235,6 +2881,11 @@ def smoke(
     fallback = not (p4_best is not None and p4_best.is_file())
     qnet_ref = (MODELS / "vrpo4_final.pt") if fallback else p4_best
     a0_check = verify_a0_reproduces_qnet(qnet_ref, dev, expected_config=ARMS["a0"])
+
+    # Optional P4 iteration-302 training-state verification when supplied to smoke.
+    p4_state_check = None
+    if p4_state is not None:
+        _, p4_state_check = resolve_p4_state(p4_state, expected_iteration=P4_STATE_ITERATION)
 
     # 2. Verify parity-gate boundary logic directly.
     assert check_parity_gate(-0.0005)["passed"] is True
@@ -2261,12 +2912,13 @@ def smoke(
             assert done["complete"] and done["parity_passed"]
             assert runner.distill(arm, deadline) == done
 
-        # VRPO all three arms with forced pause after iteration 2 + resume to iteration 3.
+        # VRPO all three arms with forced pause after iteration 2 + resume to iteration 3 (no warm-up).
         for arm in ARM_NAMES:
             partial = runner.vrpo(arm, deadline, max_iters=2)
             assert not partial["complete"] and partial["iterations"] == 2
             done = runner.vrpo(arm, deadline)
             assert done["complete"] and done["fit"]["iterations"] == 3
+            assert done["fit"]["actor_iterations"] == 3
             assert done["fit"]["counted_gpu_seconds"] > 0
             assert (toy_root / f"vrpo_{arm}/best_actor.pt").is_file()
             assert (toy_root / f"vrpo_{arm}/equal_iter_actor.pt").is_file()
@@ -2284,6 +2936,7 @@ def smoke(
         decision = runner.decide()
         assert decision["complete"] and decision["rule_text"] == PREREGISTERED_RULES
         assert decision["preregistered_additions"] == PREREGISTERED_ADDITIONS
+        assert decision["preregistered_additions_20261202"] == PREREGISTERED_ADDITIONS_20261202
         assert decision["a1_minus_a0"] is not None and decision["a2_minus_a0"] is not None
 
         # Exercise conditional skip path of compress if no toy winner, and ALWAYS exercise forced compress + resume.
@@ -2303,16 +2956,20 @@ def smoke(
         # Rebuild SUMMARY.json inside the toy root and verify structure.
         toy_sum = summary(toy_root)
         assert toy_sum["decision"]["rule_text"] == PREREGISTERED_RULES
+        assert toy_sum["preregistered_additions_20261202"] == PREREGISTERED_ADDITIONS_20261202
         assert toy_sum["budget"]["counted_gpu_seconds_total"] > 0
 
     elapsed = time.perf_counter() - t0
+    wall_fields = _accumulate_wall(existing, elapsed)
     result = dict(
         complete=True,
         status="complete",
         gpu_name=gpu_name,
+        runtime_fingerprint=runtime_fp,
         device_info=device.describe(dev),
         p4_best_sha256=a0_check["sha256"],
         p4_best_fallback=fallback,
+        p4_state_check=p4_state_check,
         a0_config=arch.model_config(ARMS["a0"]),
         code_revision=_git_revision(),
         a0_qnet_check=a0_check,
@@ -2320,10 +2977,8 @@ def smoke(
         resumed_all_parts=True,
         parity_gate_checked=True,
         compress_checked=True,
-        counted_gpu_seconds=round(elapsed, 2),
-        wall_seconds=round(elapsed, 2),
-        cumulative_wall_seconds=round(elapsed, 2),
-        invocations=1,
+        counted_gpu_seconds=round(prev_counted + elapsed, 2),
+        **wall_fields,
     )
     write_json(smoke_result_path, result)
     return result
@@ -2357,6 +3012,12 @@ def main(argv=None):
     parser.add_argument("part", choices=ALL_CLI_PARTS)
     parser.add_argument("--drive", required=True, type=Path, help="tuppi_training directory on Drive")
     parser.add_argument("--p4-best", type=Path, default=None, help="P4 best_actor.pt teacher/baseline")
+    parser.add_argument(
+        "--p4-state",
+        type=Path,
+        default=None,
+        help="P4 training state directory or ckpt file at iteration 302 for shared critic_init",
+    )
     parser.add_argument("--parent", type=Path, default=None, help="screen/monitor parent (default vrpo4sym_v1)")
     parser.add_argument("--offer-model", default=None, help="fast sooli offer model for training")
     parser.add_argument("--small", type=Path, default=bundle.SMALL, help="small toy actor for smoke")
@@ -2369,6 +3030,11 @@ def main(argv=None):
                         help="minutes between Drive checkpoints (default 10.0)")
     parser.add_argument("--allow-other-gpu", action="store_true",
                         help="allow full runs on a non-A100 GPU (still requires native BF16 on CUDA)")
+    parser.add_argument(
+        "--allow-export-gpu-mismatch",
+        action="store_true",
+        help="allow fit-only VRPO export recovery on a different GPU while preserving the recorded VRPO GPU name",
+    )
     args = parser.parse_args(argv)
 
     root = args.drive / ROOT
@@ -2387,7 +3053,7 @@ def main(argv=None):
         parser.error("--save-minutes must be finite and positive")
 
     dev = device.pick(args.device)
-    device.setup(dev)
+    configure_runtime(dev, tf32=True)
     tn.use_cpus(args.threads)
 
     # Finding 11: cooperative pause on first SIGTERM/SIGINT; immediate abort on second.
@@ -2407,6 +3073,7 @@ def main(argv=None):
     try:
         until = _Deadline(time.monotonic() + 3600.0 * hours, stop_flag)
         p4_best = args.p4_best if args.p4_best is not None else (args.drive / P4_BEST_REL)
+        p4_state = args.p4_state if args.p4_state is not None else (args.drive / P4_STATE_REL)
 
         if args.part == "smoke":
             # On CUDA, check GPU policy & native BF16 right away so a T4 fails during smoke rather than distill.
@@ -2418,6 +3085,7 @@ def main(argv=None):
                 dev,
                 until,
                 p4_best=p4_best if p4_best.is_file() else None,
+                p4_state=args.p4_state if args.p4_state is not None else None,
                 stop_flag=stop_flag,
             )
             s = summary(root)
@@ -2427,7 +3095,8 @@ def main(argv=None):
 
         _validate_smoke_for_full_run(root, p4_best)
 
-        # Finding 13: full GPU runs require an A100 unless --allow-other-gpu is explicitly passed.
+        # Finding 13 & F: full GPU runs require an A100 unless --allow-other-gpu is explicitly passed.
+        # `decide` enforces the GPU policy internally whenever full-size equal-iteration inference is needed.
         if args.part != "decide":
             check_gpu_policy(dev, allow_other_gpu=args.allow_other_gpu, require_bf16=True)
 
@@ -2443,9 +3112,11 @@ def main(argv=None):
             parent,
             offer_model,
             dev,
+            p4_state=p4_state,
             vrpo_hours=args.vrpo_hours,
             save_minutes=args.save_minutes,
             stop_flag=stop_flag,
+            allow_export_gpu_mismatch=args.allow_export_gpu_mismatch,
         )
         try:
             if args.part.startswith("distill_"):
@@ -2455,7 +3126,7 @@ def main(argv=None):
             elif args.part == "screen":
                 result = runner.screen(until)
             elif args.part == "decide":
-                result = runner.decide()
+                result = runner.decide(until=until, allow_other_gpu=args.allow_other_gpu)
             elif args.part == "compress":
                 result = runner.compress(until)
             else:
