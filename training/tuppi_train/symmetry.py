@@ -37,7 +37,6 @@ import torch
 from torch import nn
 
 from . import MODELS
-from tuppi_ai import model as qmodel
 from tuppi_ai import native
 
 #: new suit of each old suit, for the four colour-preserving relabellings (the first is the identity)
@@ -52,6 +51,16 @@ _CARD_BLOCKS_V1 = ((0, 1), (52, 4), (260, 4), (468, 4), (676, 3))   # hand; play
 _F_LED_SUIT, _F_VOID, _F_SHOW, _F_SHOWN_HELD, _F_UNSEEN, _F_DIM = 832, 836, 848, 1072, 1076, 1223
 _F_SHOW_POS = 1215   # 4 columns, one of them set exactly in the showing phase
 _F2_TRICK_OF, _F2_WON, _F2_DIM = 1223, 1223 + 52 * 13, 1223 + 52 * 13 + 52
+
+
+def card_columns(encoder: int = 2) -> np.ndarray:
+    """Row per card, with the encoder columns that identify that card explicitly."""
+    cards = np.arange(52)[:, None]
+    blocks = [start + cards + 52 * np.arange(n) for start, n in _CARD_BLOCKS_V1]
+    blocks.extend((_F_SHOW + cards + 56 * np.arange(4), _F_UNSEEN + cards))
+    if encoder == 2:
+        blocks.extend((_F2_TRICK_OF + 13 * cards + np.arange(13), _F2_WON + cards))
+    return np.concatenate(blocks, axis=1)
 
 
 def card_perm(suits) -> np.ndarray:
@@ -71,19 +80,11 @@ def feature_image(suits, encoder: int = 2) -> np.ndarray:
         raise ValueError("encoder 1 or 2")
     cp = card_perm(suits)
     image = np.arange(_F2_DIM if encoder == 2 else _F_DIM)
-    for start, blocks in _CARD_BLOCKS_V1:
-        for b in range(blocks):
-            image[start + 52 * b + np.arange(52)] = start + 52 * b + cp
+    columns = card_columns(encoder)
+    image[columns] = columns[cp]
     image[_F_LED_SUIT + np.arange(4)] = _F_LED_SUIT + np.asarray(suits)
     for r in range(3):
         image[_F_VOID + 4 * r + np.arange(4)] = _F_VOID + 4 * r + np.asarray(suits)
-    for r in range(4):                                    # shows: 52 card columns, then 4 that do not move
-        image[_F_SHOW + 56 * r + np.arange(52)] = _F_SHOW + 56 * r + cp
-    image[_F_UNSEEN + np.arange(52)] = _F_UNSEEN + cp
-    if encoder == 2:
-        cards, tricks = np.divmod(np.arange(52 * 13), 13)
-        image[_F2_TRICK_OF + np.arange(52 * 13)] = _F2_TRICK_OF + 13 * cp[cards] + tricks
-        image[_F2_WON + np.arange(52)] = _F2_WON + cp
     return image
 
 
@@ -137,6 +138,8 @@ class Symmetric(nn.Module):
         self.views = tuple(views)
         self.play_views = tuple(play_views) if play_views is not None and tuple(play_views) != self.views else None
         self.group = group   # views per forward pass (memory: group x rows x features)
+        limit = getattr(net, "forward_batch_size", None)
+        self.forward_batch_size = max(1, limit // group) if limit else None
         self.config = {**net.config, "symmetric": list(self.views)}
         if self.play_views is not None:
             self.config["symmetric_play"] = list(self.play_views)
@@ -201,13 +204,14 @@ def load_net(name: str, dev):
     """A network by file name or path. The prefix "sym:" wraps it in `Symmetric` over the four
     exact views (e.g. "sym:vrpo4_final.pt"); "sym24:" also averages card play over all 24."""
     from pathlib import Path
+    from . import arch
     kind = None
     for prefix in ("sym24:", "sym:"):
         if name.startswith(prefix):
             kind, name = prefix, name[len(prefix):]
             break
     path = Path(name)
-    net = qmodel.load(path if path.exists() else MODELS / name, dev)
+    net = arch.load(path if path.exists() else MODELS / name, dev)
     if kind is None:
         return net
     return Symmetric(net, play_views=range(24) if kind == "sym24:" else None).to(dev).eval()

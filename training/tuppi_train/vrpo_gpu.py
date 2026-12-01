@@ -38,7 +38,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from . import MODELS, REPO, checkpoint, device, lockstep, tn  # noqa: F401  (tn loads the training library)
+from . import MODELS, REPO, arch, checkpoint, device, lockstep, tn  # noqa: F401  (tn loads the training library)
 from tuppi_ai import model as qmodel
 from tuppi_ai import native
 from tuppi_ai.value import _unpack
@@ -104,6 +104,9 @@ class Config:
     # Behaviour log-probabilities recomputed by the learner (in its own arithmetic) instead of
     # taken from the sampler, so that PPO's ratio starts at exactly 1. Always on with amp.
     recompute_logp: bool = False
+    # Optional arch.build config. Omit to use the config in `init`, or set init="" for fresh weights.
+    actor_config: dict | None = None
+    lr_clock: str = "seconds"       # or "counted_gpu_seconds" for compute-matched decay
 
 
 def resolve_model(name: str) -> Path:
@@ -118,11 +121,22 @@ class Learner:
         self.dev = dev or device.pick()
         device.setup(self.dev, cfg.tf32)
         torch.manual_seed(cfg.seed)
-        self.actor = qmodel.load(cfg.init, self.dev).train()
+        model_config = arch.model_config(cfg.actor_config) if cfg.actor_config is not None else None
+        if cfg.init:
+            self.actor = arch.load(cfg.init, self.dev).train()
+            if model_config is not None and model_config != self.actor.config:
+                raise ValueError("init actor does not match actor_config")
+        else:
+            self.actor = arch.build(model_config or {}).to(self.dev)
+        self.actor_batch = getattr(self.actor, "forward_batch_size", None)
+        if cfg.collector == "native" and not isinstance(self.actor, qmodel.QNet):
+            raise ValueError("the native MLP collector requires QNet; use collector='lockstep'")
         if cfg.sooli_play not in ("solver", "heuristic") or cfg.eval_sooli_play not in ("solver", "heuristic"):
             raise ValueError("sooli play must be solver or heuristic")
         if cfg.lr_schedule not in ("constant", "cosine") or cfg.lr_decay_iters < 1:
             raise ValueError("use a constant or cosine schedule with positive decay iterations")
+        if cfg.lr_clock not in ("seconds", "counted_gpu_seconds"):
+            raise ValueError("lr_clock must be seconds or counted_gpu_seconds")
         if not 0 <= cfg.ema_decay < 1:
             raise ValueError("ema_decay must be in [0, 1)")
         self.ema = copy.deepcopy(self.actor).eval().requires_grad_(False) if cfg.ema_decay else None
@@ -167,7 +181,7 @@ class Learner:
             native.set_rollout_chunk(128)
         self.panel = []
         for name in filter(None, cfg.panel.split(",")):
-            net = qmodel.load(resolve_model(name.strip()), self.dev)
+            net = arch.load(resolve_model(name.strip()), self.dev)
             if net.encoder != self.encoder:
                 raise ValueError(f"{name}: encoder {net.encoder} != {self.encoder}")
             self.panel.append((Path(name.strip()).stem, net))
@@ -182,6 +196,7 @@ class Learner:
         self.best = {"mean": None, "iteration": None}
         self.stopped = ""
         self.seconds = 0.0                  # training time over all sessions
+        self.counted_gpu_seconds = 0.0      # rollout + update time across sessions
         self.last_row = None
         self.store = checkpoint.Rotating(self.out / "ckpt")
         self._last_save = time.time()
@@ -210,8 +225,8 @@ class Learner:
         return opt
 
     # ------------------------------------------------------------- self-play
-    def _actor_cpu(self) -> qmodel.QNet:
-        net = qmodel.QNet(**self.actor.config)
+    def _actor_cpu(self) -> nn.Module:
+        net = arch.build(self.actor.config)
         net.load_state_dict({k: v.detach().cpu() for k, v in self.actor.state_dict().items()})
         return net.eval()
 
@@ -243,25 +258,40 @@ class Learner:
         opt.zero_grad(set_to_none=True)
         if scaler.is_enabled():
             scaler.scale(loss).backward()
+        else:
+            loss.backward()
+        self._step_grad(opt, scaler, net)
+
+    def _step_grad(self, opt, scaler, net) -> None:
+        if scaler.is_enabled():
             scaler.unscale_(opt)
-            nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+        nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+        if scaler.is_enabled():
             scaler.step(opt)
             scaler.update()
         else:
-            loss.backward()
-            nn.utils.clip_grad_norm_(net.parameters(), 1.0)
             opt.step()
+
+    def _actor_loss(self, x, mask, action, logp_b, advantage):
+        logp_all = torch.log_softmax(self._logits(x, mask), 1)
+        logp = logp_all.gather(1, action[:, None])[:, 0]
+        ratio = torch.exp(logp - logp_b)
+        pg = -torch.min(ratio * advantage, ratio.clamp(1 - self.cfg.clip, 1 + self.cfg.clip) * advantage).mean()
+        ent = -(logp_all.exp() * logp_all.masked_fill(~mask, 0.0)).sum(1).mean()
+        return (pg - self.cfg.ent_coef * ent, (logp_b - logp).mean().detach(),
+                ((ratio - 1).abs() > self.cfg.clip).float().mean().detach())
 
     # ---------------------------------------------------------------- update
     def actor_lr(self) -> float:
         cfg = self.cfg
         lr = cfg.lr_actor
         if cfg.lr_schedule == "cosine":
+            elapsed = getattr(self, cfg.lr_clock)
             if self.actor_start_seconds is None:
-                self.actor_start_seconds = self.seconds
+                self.actor_start_seconds = elapsed
             if cfg.lr_decay_hours:
                 horizon = max(1.0, 3600 * cfg.lr_decay_hours - self.actor_start_seconds)
-                progress = (self.seconds - self.actor_start_seconds) / horizon
+                progress = (elapsed - self.actor_start_seconds) / horizon
             else:
                 progress = self.actor_iters / max(1, cfg.lr_decay_iters - 1)
             lr = cfg.lr_final + 0.5 * (lr - cfg.lr_final) * (1 + math.cos(math.pi * min(1.0, progress)))
@@ -298,8 +328,9 @@ class Learner:
             ent_sum = 0.0
             recompute = cfg.recompute_logp or self.amp is not None
             logp_l = torch.zeros(n, device=dev) if recompute else None
-            for i in range(0, n, 65536):
-                sl = torch.arange(i, min(i + 65536, n), device=dev)
+            forward_batch = self.actor_batch or 65536
+            for i in range(0, n, forward_batch):
+                sl = torch.arange(i, min(i + forward_batch, n), device=dev)
                 x, xc, m = batch(sl)
                 q = self._run(self.critic, xc)
                 a_logits = self._run(self.actor, x).masked_fill(~m, -1e9) / cfg.temperature
@@ -351,19 +382,24 @@ class Learner:
                 kls, clips = [], []
                 for i in range(0, n, cfg.minibatch):
                     idx = perm[i:i + cfg.minibatch]
-                    x, _, m = batch(idx)
-                    logits = self._logits(x, m)
-                    logp_all = torch.log_softmax(logits, 1)
-                    logp = logp_all.gather(1, action[idx, None])[:, 0]
-                    ratio = torch.exp(logp - logp_b[idx])
-                    a = a_norm[idx]
-                    pg = -torch.min(ratio * a, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a).mean()
-                    p = torch.exp(logp_all)
-                    ent = -(p * logp_all.masked_fill(~m, 0.0)).sum(1).mean()
-                    loss = pg - cfg.ent_coef * ent
-                    self._apply(loss, self.opt_a, self.scale_a, self.actor)
-                    kls.append(float((logp_b[idx] - logp).mean().detach()))
-                    clips.append(float(((ratio - 1).abs() > cfg.clip).float().mean().detach()))
+                    if self.actor_batch is None or len(idx) <= self.actor_batch:
+                        x, _, m = batch(idx)
+                        loss, kl, clip = self._actor_loss(x, m, action[idx], logp_b[idx], a_norm[idx])
+                        self._apply(loss, self.opt_a, self.scale_a, self.actor)
+                    else:
+                        # Keep the same PPO minibatch and optimizer cadence with bounded activations.
+                        self.opt_a.zero_grad(set_to_none=True)
+                        kl, clip = torch.zeros(2, device=dev)
+                        for sub in idx.split(self.actor_batch):
+                            x, _, m = batch(sub)
+                            loss, sub_kl, sub_clip = self._actor_loss(x, m, action[sub], logp_b[sub], a_norm[sub])
+                            weight = len(sub) / len(idx)
+                            self.scale_a.scale(loss * weight).backward()
+                            kl += sub_kl * weight
+                            clip += sub_clip * weight
+                        self._step_grad(self.opt_a, self.scale_a, self.actor)
+                    kls.append(float(kl))
+                    clips.append(float(clip))
                 stats = {"kl": float(np.mean(kls)), "clip_frac": float(np.mean(clips)), "epochs": epoch + 1,
                          "lr_actor": lr}
                 if stats["kl"] > cfg.max_kl:
@@ -461,6 +497,8 @@ class Learner:
         d = self.collect(timing)
         t_roll = time.perf_counter() - t0
         row = self.update(d)
+        device.synchronize(self.dev)
+        self.counted_gpu_seconds += time.perf_counter() - t0
         row["rollout_s"] = round(t_roll, 2)
         if timing:
             row["rollout_split"] = {k: round(float(timing[k]), 2) for k in ("choose", "sooli", "encode")}
@@ -507,8 +545,10 @@ class Learner:
             "rng": int(self.rng.value), "torch_rng": torch.get_rng_state(),
             "cuda_rng": torch.cuda.get_rng_state_all() if self.dev.type == "cuda" else None,
             "gen": self.gen.get_state() if self.gen is not None else None,
+            "gen_device": self.gen.device.type if self.gen is not None else None,
             "warm": self.warm, "actor_iters": self.actor_iters, "mc_hist": list(self.mc_hist),
             "below": self.below, "best": dict(self.best), "stopped": self.stopped, "seconds": self.seconds,
+            "counted_gpu_seconds": self.counted_gpu_seconds,
             "last_row": self.last_row,
         }
 
@@ -536,13 +576,17 @@ class Learner:
             self.scale_c.load_state_dict(s["scale_c"])
         self.rng = C.c_uint64(s["rng"])
         torch.set_rng_state(s["torch_rng"])
-        if self.dev.type == "cuda" and s.get("cuda_rng") is not None:
-            torch.cuda.set_rng_state_all(s["cuda_rng"])
-        if self.gen is not None and s.get("gen") is not None:
+        cuda_rng = s.get("cuda_rng")
+        if self.dev.type == "cuda" and cuda_rng is not None:
+            torch.cuda.set_rng_state_all(cuda_rng)
+        # A CPU smoke can open a Colab checkpoint. Each backend uses a different sampler RNG state.
+        gen_device = s.get("gen_device", "cuda" if cuda_rng is not None else "cpu")
+        if self.gen is not None and s.get("gen") is not None and gen_device == self.gen.device.type:
             self.gen.set_state(s["gen"])
         self.iteration, self.warm, self.actor_iters = s["iteration"], s["warm"], s["actor_iters"]
         self.mc_hist, self.below, self.best = list(s["mc_hist"]), s["below"], dict(s["best"])
         self.stopped, self.seconds = s["stopped"], s["seconds"]
+        self.counted_gpu_seconds = s.get("counted_gpu_seconds", self.seconds)
         self.last_row = s.get("last_row")
         self._repair_log()
         return True
@@ -595,7 +639,7 @@ def main(argv=None, config_cls=None, learner_cls=None, description: str | None =
     p.add_argument("--iterations", type=int, default=10**9)
     p.add_argument("--device", default=None)
     for f in fields(Config_):
-        kind = type(f.default)
+        kind = json.loads if f.name == "actor_config" else type(f.default)
         p.add_argument("--" + f.name.replace("_", "-"), default=None,
                        type=(lambda s: s.lower() in ("1", "true")) if kind is bool else kind)
     a = p.parse_args(argv)

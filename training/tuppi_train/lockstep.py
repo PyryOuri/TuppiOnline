@@ -278,7 +278,8 @@ class _TorchChooser:
 
         from tuppi_ai.value import _unpack
         self.torch, self.unpack = torch, _unpack
-        self.net, self.device, self.chunk = net, torch.device(device), chunk
+        self.net, self.device = net, torch.device(device)
+        self.chunk = min(chunk, getattr(net, "forward_batch_size", None) or chunk)
         self.dim = native.feature_dim(encoder)
         self.amp = amp   # autocast dtype of the forward pass, or None for float32
 

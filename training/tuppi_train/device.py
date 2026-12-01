@@ -32,6 +32,14 @@ def setup(dev: torch.device, tf32: bool = True) -> None:
         torch.backends.cudnn.allow_tf32 = tf32
 
 
+def synchronize(dev: torch.device) -> None:
+    """Finish device work before measuring the elapsed time of a training step."""
+    if dev.type == "cuda":
+        torch.cuda.synchronize(dev)
+    elif dev.type == "mps":
+        torch.mps.synchronize()
+
+
 def adamw(params, lr: float, weight_decay: float, dev: torch.device) -> torch.optim.AdamW:
     return torch.optim.AdamW(params, lr=lr, weight_decay=weight_decay, fused=dev.type in ("cuda", "mps"))
 
