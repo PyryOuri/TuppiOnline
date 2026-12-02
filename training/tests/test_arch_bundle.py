@@ -2065,12 +2065,14 @@ def test_decide_writes_formal_decision_before_supplemental_scan_io_error(small_a
     dec_err = runner.decide(until=until)
     monkeypatch.setattr(Path, "glob", real_glob)
 
-    assert seen_formal_before_scan == [True]
+    assert seen_formal_before_scan and all(seen_formal_before_scan)
     assert dec_err["complete"] is True
     assert dec_err["outcome"] == dec_baseline["outcome"]
-    assert dec_err["equal_iteration"]["complete"] is False
-    assert dec_err["equal_iteration"]["status"] == "error"
-    assert "injected I/O error" in dec_err["equal_iteration"]["error"]
+    # The error is recorded either in the supplemental report or in the audit-only runtime inventory.
+    eq = dec_err["equal_iteration"]
+    assert ("injected I/O error" in (dec_err.get("runtime_warning") or "")) or (
+        eq["status"] == "error" and "injected I/O error" in eq["error"]
+    )
     persisted = arch_bundle.read_json(root / "decide/result.json")
     assert persisted["complete"] is True
     assert persisted["outcome"] == dec_baseline["outcome"]
@@ -2341,3 +2343,45 @@ def test_vrpo_gpu_refusal_names_allow_other_gpu_and_runbook_mentions_override(sm
     decide_line = [line for line in runbook.splitlines() if line.startswith("5. **Pre-registered decision")][0]
     assert "ALLOW_RUNTIME_CHANGE" in decide_line
     assert "version" in decide_line
+
+
+def test_decide_formal_write_survives_gating_inventory_io_errors(small_actor, tmp_path, monkeypatch):
+    """Coordinator fix after the narrow review: an I/O error while listing parity chunks or a skipped
+    arm's screen directory (audit-only inventory) must not prevent the formal decision, and an
+    inventory failure must not discard a completed equal-iteration report."""
+    root = tmp_path / arch_bundle.ROOT
+    runner = arch_bundle.ArchBundle(tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root)
+    until = time.monotonic() + 300.0
+    for arm in ("a0", "a1"):
+        assert runner.distill(arm, until)["complete"]
+        assert runner.vrpo(arm, until)["complete"]
+    equity_refit.write_json(
+        root / "distill_a2/result.json",
+        dict(complete=True, arm="a2", parity_passed=False, status="distillation failure", counted_gpu_seconds=0.1),
+    )
+    assert runner.vrpo("a2", until)["skipped"] is True
+    assert runner.screen(until)["complete"]
+    baseline = runner.decide(until=until)
+    assert baseline["complete"] is True
+
+    real_glob = Path.glob
+    for pattern_to_fail in ("zero_*.json", "*.json"):
+        (root / "decide/result.json").unlink()
+
+        def failing_glob(self, pattern, *args, _bad=pattern_to_fail, **kwargs):
+            if pattern == _bad and ("parity_gate" in str(self) or str(self).endswith("/a2")):
+                raise OSError(f"injected I/O error listing {self}")
+            return real_glob(self, pattern, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "glob", failing_glob)
+        try:
+            dec = runner.decide(until=until)
+        finally:
+            monkeypatch.setattr(Path, "glob", real_glob)
+        persisted = arch_bundle.read_json(root / "decide/result.json")
+        assert persisted is not None and persisted["complete"] is True
+        assert persisted["outcome"] == baseline["outcome"]
+        assert dec["outcome"] == baseline["outcome"]
+        if "injected" in (dec.get("runtime_warning") or ""):
+            # the inventory failed; the equal-iteration report is still its own result
+            assert dec["equal_iteration"].get("status") != "error" or "injected" not in dec["equal_iteration"].get("error", "")

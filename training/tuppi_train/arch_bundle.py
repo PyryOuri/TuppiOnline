@@ -3310,11 +3310,20 @@ class ArchBundle:
         out = self.root / "decide"
         out.mkdir(parents=True, exist_ok=True)
         existing = read_json(out / "result.json")
-        rt_info = collect_runtime_fingerprints(
-            self.root,
-            extra_entries=[("decide", runtime_fp)],
-            include_supplemental=False,
-        )
+        # The runtime inventory is audit-only (the gating runtimes were checked above), so a file-system
+        # error while listing it must not prevent the formal decision from being written.
+        try:
+            rt_info = collect_runtime_fingerprints(
+                self.root,
+                extra_entries=[("decide", runtime_fp)],
+                include_supplemental=False,
+            )
+        except Exception as exc:
+            rt_info = dict(
+                fingerprints=None,
+                runtime_changed=None,
+                runtime_warning=f"runtime inventory failed: {type(exc).__name__}: {exc}",
+            )
 
         decision.update(
             gpu_name=gpu_name,
@@ -3367,11 +3376,6 @@ class ArchBundle:
                 )
             else:
                 eq_report = offline_eq
-            rt_info = collect_runtime_fingerprints(
-                self.root,
-                extra_entries=[("decide", runtime_fp)],
-                include_supplemental=True,
-            )
         except Exception as exc:
             eq_report = dict(
                 complete=False,
@@ -3379,6 +3383,18 @@ class ArchBundle:
                 needs_checkpoint_eval=False,
                 error=f"{type(exc).__name__}: {exc}",
                 eval_seconds=0.0,
+            )
+        # Separate handler: an inventory failure must not discard a completed equal-iteration report.
+        try:
+            rt_info = collect_runtime_fingerprints(
+                self.root,
+                extra_entries=[("decide", runtime_fp)],
+                include_supplemental=True,
+            )
+        except Exception as exc:
+            rt_info = dict(
+                rt_info,
+                runtime_warning=f"supplemental runtime inventory failed: {type(exc).__name__}: {exc}",
             )
 
         decision.update(
@@ -3491,6 +3507,15 @@ class ArchBundle:
                 comp_actor = out / "compressed_actor.pt"
                 if not comp_actor.is_file() or sha256(comp_actor) != existing.get("compressed_actor_sha256"):
                     raise ValueError("compress: compressed_actor.pt differs from recorded compressed_actor_sha256")
+                # The cached result is returned only if every runtime it recorded is acceptable under the
+                # current policy (strict unless ALLOW_RUNTIME_CHANGE).
+                for fp in _unique_fingerprints(existing.get("runtime_fingerprint"), existing.get("runtime_fingerprints")):
+                    check_runtime_fingerprint_compatible(
+                        fp,
+                        runtime_fp,
+                        allow_runtime_change=self.allow_runtime_change,
+                        context="compress/result.json (cached)",
+                    )
                 return existing
 
         # Case 3 (Finding G): compare the prior outer compress result's runtime fingerprint on resume.
