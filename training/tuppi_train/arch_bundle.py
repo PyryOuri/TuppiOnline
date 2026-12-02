@@ -173,7 +173,12 @@ PREREGISTERED_ADDITIONS_20261202 = (
     "  disabled (`warmup_min = warmup_max = 0`, `actor_ramp = 0`).\n"
     "- **Finding A (guard-only closure):** `lever_closed` requires at least one challenger that completed its counted\n"
     "  VRPO budget and failed Rule 1. If Rule 1 has no passer and every screened challenger was guard-stopped (or did\n"
-    "  not complete its counted budget), the outcome is `\"inconclusive: no challenger completed its budget\"`."
+    "  not complete its counted budget), the outcome is `\"inconclusive: no challenger completed its budget\"`." "\n"
+    "- **Mac test build instead of compression:** this bundle does not run Rule 3 (`RUN_COMPRESS = False` in the\n"
+    "  notebook; the `compress` part stays in the code). If Rules 1 and 2 select a winner, its selected VRPO checkpoint\n"
+    "  (the decision's `winner_sha256`) goes straight to the Mac as a test build and enters the Nelli 1.6 causal gates\n"
+    "  (swap stages, match pairs, harm panel) through a Mac inference path for that architecture. Use in the product\n"
+    "  would need compression or native C/WASM kernels, decided separately later."
 )
 
 
@@ -3801,6 +3806,24 @@ def format_budget_table(budget: dict) -> str:
     return "\n".join(lines)
 
 
+def _mac_test_build(root: Path, decision: dict | None) -> dict:
+    """The Mac test-build candidate (coordinator addition, 2 December 2026): the Rule 2 winner's selected VRPO
+    checkpoint, sent to the Mac gates without compression."""
+    if not decision or not decision.get("complete"):
+        return dict(candidate=None, reason="no formal decision yet")
+    arm = decision.get("winner")
+    if not decision.get("winner_beats_p4") or arm is None:
+        return dict(candidate=None, reason=f"no arm passed Rules 1 and 2 (outcome: {decision.get('outcome')})")
+    path = root / f"vrpo_{arm}/best_actor.pt"
+    live = sha256(path) if path.is_file() else None
+    return dict(
+        candidate=arm,
+        checkpoint=f"vrpo_{arm}/best_actor.pt",
+        sha256=decision.get("winner_sha256"),
+        sha256_matches=live is not None and live == decision.get("winner_sha256"),
+    )
+
+
 def summary(root: Path) -> dict:
     """Rebuild SUMMARY.json from the current per-part results."""
     parts = {part: read_json(root / part / "result.json") for part in PARTS}
@@ -3816,6 +3839,7 @@ def summary(root: Path) -> dict:
         equal_iteration=_safe_equal_iteration_report(root),
         decision=parts.get("decide"),
         compression=parts.get("compress"),
+        mac_test_build=_mac_test_build(root, parts.get("decide")),
         parity_gate_rule=PARITY_GATE_RULE,
         rule_text=PREREGISTERED_RULES,
         preregistered_additions=PREREGISTERED_ADDITIONS,

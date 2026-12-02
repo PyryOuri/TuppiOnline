@@ -72,6 +72,11 @@ Decision rules (verbatim from the approved proposal):
 - **Finding A (guard-only closure):** `lever_closed` requires at least one challenger that completed its counted
   VRPO budget and failed Rule 1. If Rule 1 has no passer and every screened challenger was guard-stopped (or did
   not complete its counted budget), the outcome is `"inconclusive: no challenger completed its budget"`.
+- **Mac test build instead of compression:** this bundle does not run Rule 3 (`RUN_COMPRESS = False` in the
+  notebook; the `compress` part stays in the code). If Rules 1 and 2 select a winner, its selected VRPO checkpoint
+  (the decision's `winner_sha256`) goes straight to the Mac as a test build and enters the Nelli 1.6 causal gates
+  (swap stages, match pairs, harm panel) through a Mac inference path for that architecture. Use in the product
+  would need compression or native C/WASM kernels, decided separately later.
 
 ## GPU estimate and A2 uncertainty (~11.3–16.6 A100 wall hours without compress; ~12.1–21.6 h with compress)
 
@@ -95,7 +100,8 @@ Decision rules (verbatim from the approved proposal):
 Suggested multi-session split (untick later `RUN_*` flags or simply pause/resume):
 - **Session 1 (~5–7 h):** `smoke`, `distill_a0`, `distill_a1`, `distill_a2`, `vrpo_a0`.
 - **Session 2 (~6–8 h):** `vrpo_a1`, `vrpo_a2`, `screen`, `decide`.
-- **Session 3 (conditional, ~1–5 h):** `compress` (if a winner passed Rules 1 and 2) and `summary`.
+- **Compression is off for this run** (Mac test build, see the coordinator additions). `summary` runs at the end of session 2;
+  it names the test-build candidate (`mac_test_build`) if one passed Rules 1 and 2.
 
 Every run prints an expected-range vs counted-compute and accumulated-wall budget table and rebuilds `SUMMARY.json`.
 

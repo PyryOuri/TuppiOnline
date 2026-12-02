@@ -2385,3 +2385,21 @@ def test_decide_formal_write_survives_gating_inventory_io_errors(small_actor, tm
         if "injected" in (dec.get("runtime_warning") or ""):
             # the inventory failed; the equal-iteration report is still its own result
             assert dec["equal_iteration"].get("status") != "error" or "injected" not in dec["equal_iteration"].get("error", "")
+
+
+def test_mac_test_build_candidate(tmp_path):
+    """Coordinator addition (2 Dec 2026): the summary names the Rule 1+2 winner as the Mac test build."""
+    root = tmp_path
+    assert arch_bundle._mac_test_build(root, None)["candidate"] is None
+    below = dict(complete=True, outcome="lever_open_below_p4", winner="a1", winner_beats_p4=False)
+    assert arch_bundle._mac_test_build(root, below)["candidate"] is None
+    ckpt = root / "vrpo_a2/best_actor.pt"
+    ckpt.parent.mkdir(parents=True)
+    ckpt.write_bytes(b"a2 weights")
+    won = dict(complete=True, outcome="winner_ready_for_compression", winner="a2", winner_beats_p4=True,
+               winner_sha256=arch_bundle.sha256(ckpt))
+    got = arch_bundle._mac_test_build(root, won)
+    assert got == dict(candidate="a2", checkpoint="vrpo_a2/best_actor.pt", sha256=won["winner_sha256"], sha256_matches=True)
+    ckpt.write_bytes(b"changed")
+    assert arch_bundle._mac_test_build(root, won)["sha256_matches"] is False
+    assert "Mac test build instead of compression" in arch_bundle.PREREGISTERED_ADDITIONS_20261202
