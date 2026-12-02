@@ -148,10 +148,19 @@ class Distiller:
         if not manifest_path.exists():
             write_json(manifest_path, self.manifest)
 
+    def _checkpoint_extra(self) -> dict:
+        """Optional subclass metadata persisted inside the rotating checkpoint state."""
+        return {}
+
+    def _on_restore(self, saved: dict) -> None:
+        """Optional subclass validation/restore hook invoked before loading rotating state."""
+        pass
+
     def _restore(self, saved):
         inputs = saved["inputs"]
         if dict(config=_training_config(inputs["config"]), manifest=inputs["manifest"]) != self.inputs:
             raise ValueError("distillation inputs differ from the checkpoint")
+        self._on_restore(saved)
         self.student.load_state_dict(saved["student"])
         self.opt.load_state_dict(saved["opt"])
         self.scaler.load_state_dict(saved["scaler"])
@@ -169,11 +178,21 @@ class Distiller:
             feat, mask, targets = self.data
             chunk_data = torch.from_numpy(feat), torch.from_numpy(mask), targets
         weights = {k: v.detach().cpu() for k, v in self.student.state_dict().items()}
-        return self.store.save(dict(inputs=self.inputs, iteration=self.steps, student=weights,
-                                    opt=self.opt.state_dict(), scaler=self.scaler.state_dict(), loss=self.loss,
-                                    decisions=self.decisions, training_rows=self.training_rows,
-                                    cursor=(self.chunk, self.chunk_decisions, self.offset), chunk_data=chunk_data,
-                                    counted_gpu_seconds=self.counted_gpu_seconds))
+        payload = dict(
+            inputs=self.inputs,
+            iteration=self.steps,
+            student=weights,
+            opt=self.opt.state_dict(),
+            scaler=self.scaler.state_dict(),
+            loss=self.loss,
+            decisions=self.decisions,
+            training_rows=self.training_rows,
+            cursor=(self.chunk, self.chunk_decisions, self.offset),
+            chunk_data=chunk_data,
+            counted_gpu_seconds=self.counted_gpu_seconds,
+        )
+        payload.update(self._checkpoint_extra())
+        return self.store.save(payload)
 
     def _collect(self, games, seed, limit=None):
         cfg = self.cfg

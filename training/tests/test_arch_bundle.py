@@ -945,6 +945,7 @@ def test_notebook_runner_interrupt_exit2_and_commit_pin(tmp_path):
         "VRPO_HOURS": 2.5,
         "SAVE_MINUTES": 10.0,
         "ALLOW_OTHER_GPU": False,
+        "ALLOW_RUNTIME_CHANGE": False,
         "run_cmd": lambda args, check=False: 2,
     }
     exec(compile(smoke_prefix, "smoke_cell", "exec"), smoke_ns)
@@ -952,8 +953,13 @@ def test_notebook_runner_interrupt_exit2_and_commit_pin(tmp_path):
     with pytest.raises(RuntimeError, match="paused cleanly.*Drive.*next session"):
         smoke_ns["run_part"]("vrpo_a0")
 
-    smoke_ns["run_cmd"] = lambda args, check=False: 0
+    seen_args = []
+    smoke_ns["run_cmd"] = lambda args, check=False: (seen_args.append(list(args)) or 0)
     assert smoke_ns["run_part"]("vrpo_a0") == 0
+    assert "--allow-runtime-change" not in seen_args[-1]
+    smoke_ns["ALLOW_RUNTIME_CHANGE"] = True
+    assert smoke_ns["run_part"]("vrpo_a0") == 0
+    assert "--allow-runtime-change" in seen_args[-1]
 
     # 3. Session 2 detached commit pinning: create a local git repo with two commits c1 -> c2 on branch.
     remote_repo = tmp_path / "remote_repo"
@@ -1134,13 +1140,19 @@ def test_vrpo_terminal_eval_deadline_and_decide_formal_first(small_actor, tmp_pa
     assert dec_err["equal_iteration"]["complete"] is False
     assert "eval boom" in dec_err["equal_iteration"]["arms"]["a0"]["eval_at_common"]["error"]
 
-    # 3. GPU policy enforced on non-toy decide path that would launch full-size inference.
+    # 3. GPU policy enforced on non-toy decide path that would launch full-size inference:
+    # formal decision stays complete on disk, supplemental report records the policy error and never launches eval.
     exp_manifest_path = root / "experiment_manifest.json"
     orig_exp = arch_bundle.read_json(exp_manifest_path)
     equity_refit.write_json(exp_manifest_path, {**orig_exp, "toy": False})
     runner2.toy = False
-    with pytest.raises(RuntimeError, match="require an A100 GPU"):
-        runner2.decide(until=until, allow_other_gpu=False)
+    eval_called = []
+    monkeypatch.setattr(arch_bundle, "_evaluate_monitor_checkpoint", lambda *a, **k: eval_called.append(True))
+    dec_gpu = runner2.decide(until=until, allow_other_gpu=False)
+    assert dec_gpu["complete"] is True
+    assert dec_gpu["equal_iteration"]["complete"] is False
+    assert "require an A100 GPU" in dec_gpu["equal_iteration"]["error"]
+    assert eval_called == []
     equity_refit.write_json(exp_manifest_path, orig_exp)
 
 
@@ -1381,3 +1393,638 @@ def test_missing_parity_manifest_refuses_vrpo(small_actor, tmp_path):
         runner.vrpo("a0", until)
     with pytest.raises(ValueError, match="missing parity_gate/seed_manifest.json"):
         runner.distill("a0", until)
+
+
+# ------------------------------------ Task H: second fix round (items 1-7)
+def test_decide_formal_first_malformed_log_and_chunked_deadline(small_actor, tmp_path, monkeypatch):
+    """Item 1 (case 1, F): formal decide/result.json is written BEFORE any monitor-log read,
+    checkpoint hash, or cache read; malformed monitor log (JSON null line) leaves a complete
+    formal decision; chunked equal-iteration evaluation preserves exact RNG values and checks
+    stop_flag/deadline between chunks and between arms."""
+    root = tmp_path / arch_bundle.ROOT
+    runner = arch_bundle.ArchBundle(tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root)
+    until = time.monotonic() + 300.0
+    for arm in ("a0", "a1"):
+        assert runner.distill(arm, until)["complete"]
+        assert runner.vrpo(arm, until)["complete"]
+    equity_refit.write_json(
+        root / "distill_a2/result.json",
+        dict(complete=True, arm="a2", parity_passed=False, status="distillation failure", counted_gpu_seconds=0.1),
+    )
+    assert runner.vrpo("a2", until)["skipped"] is True
+    assert runner.screen(until)["complete"]
+
+    # 1. Verify decide/result.json is ALREADY on disk with complete=True before build_equal_iteration_report runs.
+    saw_decision_on_disk = []
+    real_build_eq = arch_bundle.build_equal_iteration_report
+
+    def spy_build_eq(*args, **kwargs):
+        cur = arch_bundle.read_json(root / "decide/result.json")
+        saw_decision_on_disk.append(bool(cur and cur.get("complete") and cur.get("outcome")))
+        return real_build_eq(*args, **kwargs)
+
+    monkeypatch.setattr(arch_bundle, "build_equal_iteration_report", spy_build_eq)
+    dec_ok = runner.decide(until=until)
+    assert dec_ok["complete"] is True
+    assert saw_decision_on_disk == [True]
+    monkeypatch.setattr(arch_bundle, "build_equal_iteration_report", real_build_eq)
+
+    # 2. Malformed monitor log (standalone JSON `null` line) still leaves a formal decision and valid summary!
+    log_path = root / "vrpo_a0/log.jsonl"
+    orig_log = log_path.read_text()
+    log_path.write_text(orig_log + "null\n")
+    (root / "decide/result.json").unlink()
+
+    dec_null = runner.decide(until=until)
+    assert dec_null["complete"] is True
+    assert dec_null["outcome"] == dec_ok["outcome"]
+    assert dec_null["equal_iteration"]["complete"] is False
+    assert "malformed monitor log line" in dec_null["equal_iteration"]["error"]
+    persisted = arch_bundle.read_json(root / "decide/result.json")
+    assert persisted["complete"] is True and persisted["outcome"] == dec_ok["outcome"]
+
+    s = arch_bundle.summary(root)
+    assert s["decision"]["complete"] is True
+    assert s["equal_iteration"]["complete"] is False
+    log_path.write_text(orig_log)
+
+    # 3. Chunked _evaluate_monitor_checkpoint matches single-call duplicate_eval exactly,
+    #    and honours stop_flag between chunks!
+    ckpt_a0 = root / "vrpo_a0/best_actor.pt"
+    ev_single, _ = arch_bundle._evaluate_monitor_checkpoint(ckpt_a0, small_actor, CPU, eval_base=8, eval_chunk=8)
+    ev_chunked, _ = arch_bundle._evaluate_monitor_checkpoint(ckpt_a0, small_actor, CPU, eval_base=8, eval_chunk=4)
+    assert ev_chunked == ev_single
+
+    # Remove iteration 3 monitor row from A0 so decide must run optional checkpoint eval on A0 at iter 3.
+    rows = [json.loads(line) for line in orig_log.splitlines() if line.strip()]
+    trimmed = [r for r in rows if r.get("iteration") != 3]
+    log_path.write_text("\n".join(json.dumps(r) for r in trimmed) + "\n")
+    # Ensure actor_000003.pt exists with iteration=3 and no prior cache.
+    cache_file = root / "vrpo_a0/evaluations/equal_iter_eval_000003.json"
+    if cache_file.exists():
+        cache_file.unlink()
+
+    stop_flag = arch_bundle._StopFlag()
+    chunk_calls = []
+    real_dup = arch_bundle.lockstep.duplicate_eval
+
+    def dup_stop_after_first(*args, **kwargs):
+        chunk_calls.append(len(chunk_calls) + 1)
+        out = real_dup(*args, **kwargs)
+        stop_flag.request(signal.SIGTERM)
+        return out
+
+    monkeypatch.setattr(arch_bundle.lockstep, "duplicate_eval", dup_stop_after_first)
+    runner_stop = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root, stop_flag=stop_flag
+    )
+    dec_mid = runner_stop.decide(until=until)
+    assert dec_mid["complete"] is True
+    assert dec_mid["equal_iteration"]["complete"] is False
+    assert chunk_calls == [1]  # stopped between chunk 1 and chunk 2!
+    assert "paused during equal-iteration" in dec_mid["equal_iteration"]["arms"]["a0"]["eval_at_common"]["reason"]
+    assert not cache_file.exists()
+
+
+def test_vrpo_cross_arm_runtime_and_fit_only_recovery_fingerprints(small_actor, tmp_path, monkeypatch):
+    """Item 2 (case 2, G): VRPO rejects a new arm under a different runtime fingerprint before starting
+    training, rechecks all VRPO arms in screen and decide, and keeps training vs export fingerprints
+    separate on fit-only recovery."""
+    root = tmp_path / arch_bundle.ROOT
+    ver = {"torch": torch.__version__}
+    real_fp = arch_bundle.runtime_fingerprint
+
+    def fake_fp(dev):
+        return {**real_fp(dev), "torch_version": ver["torch"]}
+
+    monkeypatch.setattr(arch_bundle, "runtime_fingerprint", fake_fp)
+    until = time.monotonic() + 300.0
+
+    runner = arch_bundle.ArchBundle(tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root)
+    for arm in ("a0", "a1"):
+        assert runner.distill(arm, until)["complete"]
+    equity_refit.write_json(
+        root / "distill_a2/result.json",
+        dict(complete=True, arm="a2", parity_passed=False, status="distillation failure", counted_gpu_seconds=0.1),
+    )
+    assert runner.vrpo("a2", until)["skipped"] is True
+    v0 = runner.vrpo("a0", until)
+    assert v0["complete"]
+
+    # 1. Switch simulated Torch version (same GPU) -> starting VRPO on A1 MUST refuse BEFORE creating inputs.json!
+    ver["torch"] = "9.9.9-changed"
+    with pytest.raises(ValueError, match="ALLOW_RUNTIME_CHANGE"):
+        runner.vrpo("a1", until)
+    assert not (root / "vrpo_a1/inputs.json").exists()
+
+    # 2. Complete A1 on the original version, then tamper A1's VRPO records to a different Torch version
+    #    (same GPU name) -> screen() AND decide() MUST both refuse!
+    ver["torch"] = torch.__version__
+    v1 = runner.vrpo("a1", until)
+    assert v1["complete"]
+    assert runner.screen(until)["complete"]
+
+    bad_fp = {**v1["runtime_fingerprint"], "torch_version": "9.9.9-tampered"}
+    saved_v1_files = {}
+    for fname in ("inputs.json", "fit.json", "result.json"):
+        p = root / f"vrpo_a1/{fname}"
+        saved_v1_files[p] = arch_bundle.read_json(p)
+        obj = {**saved_v1_files[p], "runtime_fingerprint": bad_fp}
+        if "runtime_fingerprints" in obj:
+            obj["runtime_fingerprints"] = [bad_fp]
+        equity_refit.write_json(p, obj)
+
+    with pytest.raises(ValueError, match="ALLOW_RUNTIME_CHANGE"):
+        runner.screen(until)
+    with pytest.raises(ValueError, match="ALLOW_RUNTIME_CHANGE"):
+        runner.decide()
+
+    for p, orig in saved_v1_files.items():
+        equity_refit.write_json(p, orig)
+
+    # 3. Fit-only recovery: remove vrpo_a0/result.json, change torch version -> strict refuses;
+    #    with allow_runtime_change=True succeeds, preserves training fingerprint, and records export fingerprint separately!
+    (root / "vrpo_a0/result.json").unlink()
+    ver["torch"] = "9.9.9-export"
+    with pytest.raises(ValueError, match="ALLOW_RUNTIME_CHANGE"):
+        runner.vrpo("a0", until)
+
+    runner_allow = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root, allow_runtime_change=True
+    )
+    recovered = runner_allow.vrpo("a0", until)
+    assert recovered["complete"] is True
+    assert recovered["runtime_fingerprint"]["torch_version"] == torch.__version__
+    assert recovered["export_runtime_fingerprint"]["torch_version"] == "9.9.9-export"
+
+
+def test_distillation_restore_missing_ledger_compress_and_prechunk_check(small_actor, tmp_path, monkeypatch):
+    """Item 3 (case 3, G): rotating checkpoint stores runtime_fingerprint and refuses restore under a
+    different fingerprint even without ledger; missing ledger with buffered rows is refused; compress
+    checks prior outer result fingerprint on resume; new distill arm checks completed arms BEFORE first chunk."""
+    root = tmp_path / arch_bundle.ROOT
+    ver = {"torch": torch.__version__}
+    real_fp = arch_bundle.runtime_fingerprint
+
+    def fake_fp(dev):
+        return {**real_fp(dev), "torch_version": ver["torch"]}
+
+    monkeypatch.setattr(arch_bundle, "runtime_fingerprint", fake_fp)
+    until = time.monotonic() + 300.0
+    runner = arch_bundle.ArchBundle(tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root)
+
+    # 1. Pause distill_a0 at step 2 -> buffered rows in rotating checkpoint + runtime_fingerprint persisted inside ckpt.
+    p0 = runner.distill("a0", until, max_steps=2)
+    assert not p0["complete"]
+    saved_ckpt = checkpoint.Rotating(root / "distill_a0/fit/ckpt").load()
+    assert saved_ckpt["chunk_data"] is not None
+    assert saved_ckpt["runtime_fingerprint"]["torch_version"] == torch.__version__
+
+    # Remove chunk_fingerprints.json while buffered target rows remain:
+    ledger_path = root / "distill_a0/fit/chunk_fingerprints.json"
+    orig_ledger = ledger_path.read_text()
+    ledger_path.unlink()
+
+    # 1a. Missing ledger with buffered target rows MUST refuse even under the SAME fingerprint!
+    with pytest.raises(ValueError, match="missing chunk_fingerprints.json ledger"):
+        runner.distill("a0", until)
+
+    # 1b. Missing ledger + DIFFERENT fingerprint MUST refuse via rotating checkpoint's saved fingerprint!
+    ver["torch"] = "9.9.9-other"
+    # Also remove distill_a0/result.json so the rotating checkpoint check itself is directly exercised.
+    res_a0_path = root / "distill_a0/result.json"
+    orig_res_a0 = res_a0_path.read_text()
+    res_a0_path.unlink()
+    with pytest.raises(ValueError, match="ALLOW_RUNTIME_CHANGE"):
+        runner.distill("a0", until)
+
+    # Restore ledger & result, finish distill_a0 on original version.
+    ver["torch"] = torch.__version__
+    ledger_path.write_text(orig_ledger)
+    res_a0_path.write_text(orig_res_a0)
+    assert runner.distill("a0", until)["complete"]
+
+    # 2. New distillation arm (a1) under different version MUST refuse BEFORE collecting its first chunk!
+    ver["torch"] = "9.9.9-newarm"
+    collect_calls = []
+    real_collect = arch_bundle._BundledDistiller._collect
+
+    def spy_collect(self, *args, **kwargs):
+        collect_calls.append(True)
+        return real_collect(self, *args, **kwargs)
+
+    monkeypatch.setattr(arch_bundle._BundledDistiller, "_collect", spy_collect)
+    with pytest.raises(ValueError, match="ALLOW_RUNTIME_CHANGE"):
+        runner.distill("a1", until)
+    assert collect_calls == []
+    monkeypatch.setattr(arch_bundle._BundledDistiller, "_collect", real_collect)
+
+    # 3. Compression resume: pause at step 2, delete ledger + change torch version -> refused;
+    #    also tamper ONLY outer compress/result.json runtime_fingerprint -> refused!
+    ver["torch"] = torch.__version__
+    assert runner.vrpo("a0", until)["complete"]
+    pcomp = runner.compress(until, force_winner="a0", max_steps=2)
+    assert not pcomp["complete"]
+
+    comp_ledger = root / "compress/distill/chunk_fingerprints.json"
+    orig_comp_ledger = comp_ledger.read_text()
+    comp_ledger.unlink()
+    ver["torch"] = "9.9.9-comp"
+    with pytest.raises(ValueError, match="ALLOW_RUNTIME_CHANGE"):
+        runner.compress(until, force_winner="a0")
+
+    # Restore ledger and version, tamper ONLY outer compress/result.json fingerprint -> refused!
+    ver["torch"] = torch.__version__
+    comp_ledger.write_text(orig_comp_ledger)
+    comp_res_path = root / "compress/result.json"
+    orig_comp_res = arch_bundle.read_json(comp_res_path)
+    tampered_outer = {
+        **orig_comp_res,
+        "runtime_fingerprint": {**orig_comp_res["runtime_fingerprint"], "torch_version": "8.8.8-outer"},
+        "runtime_fingerprints": [{**orig_comp_res["runtime_fingerprint"], "torch_version": "8.8.8-outer"}],
+    }
+    equity_refit.write_json(comp_res_path, tampered_outer)
+    with pytest.raises(ValueError, match="compress/result.json.*ALLOW_RUNTIME_CHANGE"):
+        runner.compress(until, force_winner="a0")
+
+
+def test_allow_runtime_change_override_and_strict_hardware_flags(small_actor, tmp_path, monkeypatch, capsys):
+    """Item 4: ALLOW_RUNTIME_CHANGE / --allow-runtime-change allows torch/CUDA/cuDNN version changes
+    across arms, sessions, and resumes, never allows different GPU model or TF32/precision/deterministic
+    flags, lists every distinct fingerprint with parts in decide and summary, and prints a warning line."""
+    root = tmp_path / arch_bundle.ROOT
+    sim = {"torch": "2.5.0", "cuda": "12.4", "cudnn": 90100, "gpu": "NVIDIA A100-SXM4-40GB", "tf32": True}
+    real_fp = arch_bundle.runtime_fingerprint
+
+    def fake_fp(dev):
+        return {
+            **real_fp(dev),
+            "torch_version": sim["torch"],
+            "cuda_version": sim["cuda"],
+            "cudnn_version": sim["cudnn"],
+            "gpu_name": sim["gpu"],
+            "cuda_matmul_allow_tf32": sim["tf32"],
+        }
+
+    monkeypatch.setattr(arch_bundle, "runtime_fingerprint", fake_fp)
+    monkeypatch.setattr(arch_bundle, "_gpu_name", lambda dev: sim["gpu"])
+    until = time.monotonic() + 300.0
+
+    # Strict refusal for version change names ALLOW_RUNTIME_CHANGE.
+    arch_bundle.configure_runtime(CPU, tf32=True)
+    fp_a = fake_fp(CPU)
+    sim["torch"] = "2.6.0"
+    fp_b = fake_fp(CPU)
+    with pytest.raises(ValueError, match="ALLOW_RUNTIME_CHANGE"):
+        arch_bundle.check_runtime_fingerprint_compatible(fp_a, fp_b, allow_runtime_change=False)
+    # Allowed when allow_runtime_change=True.
+    arch_bundle.check_runtime_fingerprint_compatible(fp_a, fp_b, allow_runtime_change=True)
+
+    # Hardware/arithmetic flag changes are NEVER allowed even with allow_runtime_change=True!
+    fp_other_gpu = {**fp_a, "gpu_name": "NVIDIA H100"}
+    with pytest.raises(ValueError, match="hardware/arithmetic flags"):
+        arch_bundle.check_runtime_fingerprint_compatible(fp_a, fp_other_gpu, allow_runtime_change=True)
+    for flag, val in (
+        ("cuda_matmul_allow_tf32", False),
+        ("float32_matmul_precision", "highest"),
+        ("cudnn_deterministic", False),
+        ("deterministic_algorithms", True),
+    ):
+        with pytest.raises(ValueError, match="hardware/arithmetic flags"):
+            arch_bundle.check_runtime_fingerprint_compatible(fp_a, {**fp_a, flag: val}, allow_runtime_change=True)
+
+    # End-to-end run across simulated Colab image update (torch 2.5.0 -> 2.6.0) with allow_runtime_change=True.
+    sim["torch"] = "2.5.0"
+    r1 = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root, allow_runtime_change=True
+    )
+    assert r1.distill("a0", until, max_steps=2)["complete"] is False
+
+    # Simulated image update between pause and resume of distill_a0, and across arms/VRPO/screen!
+    sim["torch"] = "2.6.0"
+    sim["cudnn"] = 90500
+    r2 = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root, allow_runtime_change=True
+    )
+    assert r2.distill("a0", until)["complete"] is True
+    assert r2.distill("a1", until)["complete"] is True
+    equity_refit.write_json(
+        root / "distill_a2/result.json",
+        dict(complete=True, arm="a2", parity_passed=False, status="distillation failure", counted_gpu_seconds=0.1),
+    )
+    assert r2.vrpo("a2", until)["skipped"] is True
+
+    sim["torch"] = "2.5.0"
+    sim["cudnn"] = 90100
+    assert r1.vrpo("a0", until)["complete"] is True
+
+    sim["torch"] = "2.6.0"
+    sim["cudnn"] = 90500
+    assert r2.vrpo("a1", until)["complete"] is True
+    assert r2.screen(until)["complete"] is True
+    dec = r2.decide(until=until)
+    assert dec["complete"] is True
+    assert dec["runtime_changed"] is True
+    assert len(dec["runtime_fingerprints"]) == 2
+    assert dec["runtime_warning"] and "WARNING:" in dec["runtime_warning"]
+    parts_by_ver = {e["fingerprint"]["torch_version"]: set(e["parts"]) for e in dec["runtime_fingerprints"]}
+    assert "vrpo_a0" in parts_by_ver["2.5.0"]
+    assert "distill_a0" in parts_by_ver["2.5.0"] and "distill_a0" in parts_by_ver["2.6.0"]
+    assert {"distill_a1", "vrpo_a1", "screen", "decide"} <= parts_by_ver["2.6.0"]
+
+    # CLI summary outputs the distinct fingerprints and prints the warning line.
+    arch_bundle.main(["summary", "--drive", str(tmp_path)])
+    captured = capsys.readouterr().out
+    assert "WARNING: 2 distinct runtime fingerprints" in captured
+    s = arch_bundle.read_json(root / "SUMMARY.json")
+    assert s["runtime_changed"] is True
+    assert len(s["runtime_fingerprints"]) == 2
+
+
+def test_notebook_shallow_checkout_and_build_process_group(tmp_path):
+    """Items 5 & 6: shallow checkout unshallows on direct SHA fetch failure and verifies HEAD;
+    build subprocess helper signals the entire process group and waits for descendants before returning."""
+    nb_path = Path(__file__).resolve().parents[1] / "colab/tuppi_bundle_arch_20261201.ipynb"
+    nb = json.loads(nb_path.read_text())
+
+    def _cell_source(title_prefix: str) -> str:
+        for cell in nb["cells"]:
+            src = "".join(cell["source"])
+            if cell["cell_type"] == "code" and src.startswith(title_prefix):
+                return src
+        raise AssertionError(f"cell {title_prefix!r} not found")
+
+    # Verify notebook settings & build cell wiring.
+    settings_src = _cell_source("#@title Settings")
+    assert "ALLOW_RUNTIME_CHANGE = False" in settings_src
+    build_src = _cell_source("#@title Build and check")
+    assert "signal_group=True" in build_src
+    smoke_src = _cell_source("#@title Smoke")
+    assert "--allow-runtime-change" in smoke_src
+
+    # 1. Item 5: local remote with 2 commits, existing shallow checkout at c2, pin to c1,
+    #    direct SHA fetch forced to fail -> fallback unshallows and checks out exact c1!
+    remote_repo = tmp_path / "remote_shallow"
+    remote_repo.mkdir()
+    subprocess.run(["git", "init", "-b", "bundle/colab-arch-20261201", str(remote_repo)], check=True)
+    subprocess.run(["git", "-C", str(remote_repo), "config", "user.email", "t@example.com"], check=True)
+    subprocess.run(["git", "-C", str(remote_repo), "config", "user.name", "Test"], check=True)
+    (remote_repo / "a.txt").write_text("v1\n")
+    subprocess.run(["git", "-C", str(remote_repo), "add", "a.txt"], check=True)
+    subprocess.run(["git", "-C", str(remote_repo), "commit", "-m", "commit one"], check=True)
+    c1 = subprocess.check_output(["git", "-C", str(remote_repo), "rev-parse", "HEAD"], text=True).strip()
+    (remote_repo / "a.txt").write_text("v2\n")
+    subprocess.run(["git", "-C", str(remote_repo), "add", "a.txt"], check=True)
+    subprocess.run(["git", "-C", str(remote_repo), "commit", "-m", "commit two"], check=True)
+    c2 = subprocess.check_output(["git", "-C", str(remote_repo), "rev-parse", "HEAD"], text=True).strip()
+
+    checkout_dir = tmp_path / "shallow_checkout"
+    subprocess.run(
+        ["git", "clone", "--depth", "1", "--no-local", "--branch", "bundle/colab-arch-20261201",
+         str(remote_repo), str(checkout_dir)],
+        check=True,
+    )
+    assert subprocess.check_output(
+        ["git", "-C", str(checkout_dir), "rev-parse", "--is-shallow-repository"], text=True
+    ).strip() == "true"
+    assert subprocess.run(
+        ["git", "-C", str(checkout_dir), "cat-file", "-e", f"{c1}^{{commit}}"], capture_output=True
+    ).returncode != 0
+
+    run_root = tmp_path / "drive_pin"
+    run_root.mkdir()
+    (run_root / "code_revision.txt").write_text(c1 + "\n")
+
+    code_src = _cell_source("#@title Code")
+    # Force direct SHA fetch (`fetch --depth 1 <url> <c1>`) to fail so fallback unshallow path runs!
+    real_run = subprocess.run
+
+    class _FailDirectShaSubprocess:
+        def run(self, cmd, *args, **kwargs):
+            if "fetch" in cmd and "--depth" in cmd and c1 in cmd:
+                return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="simulated direct SHA fetch denied")
+            return real_run(cmd, *args, **kwargs)
+
+    patched = (
+        code_src
+        .replace('SRC = Path("/content/TuppiOnline-arch-20261201")', f'SRC = Path({str(checkout_dir)!r})')
+        .replace('url = f"https://x-access-token:{token}@github.com/{REPO}.git" if token else f"https://github.com/{REPO}.git"',
+                 f'url = {str(remote_repo)!r}')
+        .replace("os.chdir(SRC)", "pass")
+    )
+    code_ns = {
+        "os": os,
+        "subprocess": _FailDirectShaSubprocess(),
+        "Path": Path,
+        "REPO": "PyryOuri/TuppiOnline",
+        "BRANCH": "bundle/colab-arch-20261201",
+        "OUT": run_root,
+    }
+    exec(compile(patched, "code_cell", "exec"), code_ns)
+    assert subprocess.check_output(["git", "-C", str(checkout_dir), "rev-parse", "HEAD"], text=True).strip() == c1
+
+    # Already-present commit path: switch checkout to c2, run again without any fetch needed -> checks out c1.
+    subprocess.run(["git", "-C", str(checkout_dir), "checkout", "--detach", "--force", c2], check=True)
+
+    class _NoFetchSubprocess:
+        def run(self, cmd, *args, **kwargs):
+            if "fetch" in cmd:
+                raise AssertionError(f"unexpected fetch when commit is already present: {cmd}")
+            return real_run(cmd, *args, **kwargs)
+
+    code_ns["subprocess"] = _NoFetchSubprocess()
+    exec(compile(patched, "code_cell_local", "exec"), code_ns)
+    assert subprocess.check_output(["git", "-C", str(checkout_dir), "rev-parse", "HEAD"], text=True).strip() == c1
+
+    # 2. Item 6: build subprocess helper with signal_group=True signals whole process group and waits
+    #    for descendants to exit BEFORE returning (so compiler stand-in never writes completion marker!).
+    machine_src = _cell_source("#@title Machine")
+    machine_prefix = machine_src.split("\ntry:\n    if run_cmd", 1)[0]
+    ns: dict = {}
+    exec(compile(machine_prefix, "machine_cell", "exec"), ns)
+    run_cmd = ns["run_cmd"]
+
+    pid_file = tmp_path / "compiler_pid.txt"
+    done_marker = tmp_path / "compiler_done.txt"
+    compiler_py = tmp_path / "compiler_standin.py"
+    compiler_py.write_text(
+        "import os, signal, time\n"
+        "from pathlib import Path\n"
+        f"Path({str(pid_file)!r}).write_text(str(os.getpid()))\n"
+        "time.sleep(1.5)\n"
+        f"Path({str(done_marker)!r}).write_text('should_not_exist')\n"
+    )
+    build_sh = tmp_path / "build_standin.sh"
+    build_sh.write_text(
+        f"#!/bin/sh\n{sys.executable} {compiler_py} &\nwait\n"
+    )
+
+    main_pid = os.getpid()
+
+    def _interrupt_after_ready():
+        deadline = time.monotonic() + 5.0
+        while not pid_file.is_file() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        time.sleep(0.1)
+        os.kill(main_pid, signal.SIGINT)
+
+    t = threading.Thread(target=_interrupt_after_ready, daemon=True)
+    t.start()
+    with pytest.raises(KeyboardInterrupt):
+        run_cmd(["sh", str(build_sh)], check=False, shutdown_timeout=5, signal_group=True)
+    t.join(timeout=5)
+
+    assert pid_file.is_file()
+    child_pid = int(pid_file.read_text().strip())
+    # Descendant MUST already be dead when run_cmd returns!
+    with pytest.raises(ProcessLookupError):
+        os.kill(child_pid, 0)
+    time.sleep(0.3)
+    assert not done_marker.exists()
+
+
+def test_task_h_smaller_items(small_actor, tmp_path, monkeypatch):
+    """Item 7:
+    - configure_runtime sets torch.use_deterministic_algorithms(False) explicitly;
+    - resolve_p4_state requires warm/stopped keys present and opt_c non-null; ArchBundle resolves once;
+    - equal-iteration report refuses mismatched embedded iteration in evaluations/actor_N.pt;
+    - screen diagnostics pause cleanly on deadline/stop_flag between actors and resume from committed measurements;
+    - failed smoke attempts preserve previous totals and add the failed attempt's wall time."""
+    # 7a. configure_runtime normalizes ambient deterministic_algorithms=True -> False.
+    prev_det = torch.are_deterministic_algorithms_enabled()
+    try:
+        torch.use_deterministic_algorithms(True)
+        assert torch.are_deterministic_algorithms_enabled() is True
+        fp = arch_bundle.configure_runtime(CPU, tf32=True)
+        assert torch.are_deterministic_algorithms_enabled() is False
+        assert fp["deterministic_algorithms"] is False
+    finally:
+        torch.use_deterministic_algorithms(prev_det)
+
+    # 7b. P4 state validator requires warm & stopped keys present (and false) and opt_c non-null,
+    #     and ArchBundle resolves/hashes P4 state only ONCE per invocation.
+    state_dir = tmp_path / "p4_state_7b"
+    arch_bundle._build_toy_p4_state(state_dir, small_actor, small_actor, CPU)
+    base_state = checkpoint.Rotating(state_dir / "ckpt").load()
+
+    for missing_key in ("warm", "stopped"):
+        bad = {k: v for k, v in base_state.items() if k != missing_key}
+        bad_dir = tmp_path / f"missing_{missing_key}"
+        checkpoint.Rotating(bad_dir / "ckpt").save(bad)
+        with pytest.raises(ValueError, match="missing required 'warm' or 'stopped'"):
+            arch_bundle.resolve_p4_state(bad_dir, expected_iteration=1)
+
+    for null_key in ("warm", "stopped"):
+        bad_dir = tmp_path / f"null_{null_key}"
+        checkpoint.Rotating(bad_dir / "ckpt").save({**base_state, null_key: None})
+        with pytest.raises(ValueError, match="finished warm-up, retained EMA"):
+            arch_bundle.resolve_p4_state(bad_dir, expected_iteration=1)
+
+    null_opt_dir = tmp_path / "null_opt_c"
+    checkpoint.Rotating(null_opt_dir / "ckpt").save({**base_state, "opt_c": None})
+    with pytest.raises(ValueError, match="missing critic weights/config/optimizer"):
+        arch_bundle.resolve_p4_state(null_opt_dir, expected_iteration=1)
+
+    resolve_calls = []
+    real_resolve = arch_bundle.resolve_p4_state
+
+    def spy_resolve(*args, **kwargs):
+        resolve_calls.append(1)
+        return real_resolve(*args, **kwargs)
+
+    monkeypatch.setattr(arch_bundle, "resolve_p4_state", spy_resolve)
+    root = tmp_path / "run_7"
+    runner = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, p4_state=state_dir, toy=True, vrpo_hours=10.0, root=root
+    )
+    until = time.monotonic() + 300.0
+    assert runner.distill("a0", until)["complete"]
+    assert runner.vrpo("a0", until)["complete"]
+    assert len(resolve_calls) == 1
+    monkeypatch.setattr(arch_bundle, "resolve_p4_state", real_resolve)
+
+    # 7c. Equal-iteration report refuses mismatched embedded iteration in evaluations/actor_N.pt.
+    eq_root = tmp_path / "eq_mismatch"
+    for arm, final_it, monitored in (("a0", 100, {60: 0.01, 70: 0.02}), ("a1", 65, {60: 0.015, 65: 0.025})):
+        arm_dir = eq_root / f"vrpo_{arm}"
+        arm_dir.mkdir(parents=True, exist_ok=True)
+        lines = [json.dumps(dict(iteration=it, eval={small_actor.stem: [m, 0.01]})) for it, m in sorted(monitored.items())]
+        (arm_dir / "log.jsonl").write_text("\n".join(lines) + "\n")
+        equity_refit.write_json(
+            arm_dir / "fit.json",
+            dict(arm=arm, iterations=final_it, actor_iterations=final_it, counted_gpu_seconds=10.0,
+                 best=dict(iteration=max(monitored), mean=monitored[max(monitored)])),
+        )
+        equity_refit.write_json(
+            arm_dir / "result.json",
+            dict(complete=True, arm=arm, skipped=False, status="complete", counted_gpu_seconds=10.0),
+        )
+    blob = torch.load(small_actor, map_location="cpu", weights_only=False)
+    blob["iteration"] = 99  # mismatched against filename actor_000065.pt!
+    checkpoint.atomic_save(blob, eq_root / "vrpo_a0/evaluations/actor_000065.pt")
+    rep = arch_bundle.build_equal_iteration_report(eq_root, parent=small_actor, dev=CPU, eval_base=4)
+    assert rep["common_iteration"] == 65
+    assert rep["arms"]["a0"]["status"] == "missing"
+    assert "99" in rep["arms"]["a0"]["eval_at_common"]["reason"]
+    assert "65" in rep["arms"]["a0"]["eval_at_common"]["reason"]
+
+    # 7d. Screen diagnostics pause cleanly between actors and resume from committed measurements.
+    for arm in ("a1", "a2"):
+        equity_refit.write_json(
+            root / f"distill_{arm}/result.json",
+            dict(complete=True, arm=arm, parity_passed=False, status="distillation failure", counted_gpu_seconds=0.1),
+        )
+        assert runner.vrpo(arm, until)["skipped"] is True
+
+    stop_flag = arch_bundle._StopFlag()
+    measured_names = []
+    real_measure = arch_bundle.measure_actor
+
+    def measure_stop_after_first(actor_path, dev, **kwargs):
+        measured_names.append(actor_path.name)
+        res = real_measure(actor_path, dev, **kwargs)
+        stop_flag.request(signal.SIGTERM)
+        return res
+
+    monkeypatch.setattr(arch_bundle, "measure_actor", measure_stop_after_first)
+    r_pause = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, p4_state=state_dir, toy=True, vrpo_hours=10.0, root=root,
+        stop_flag=stop_flag,
+    )
+    scr_paused = r_pause.screen(until)
+    assert scr_paused["complete"] is False
+    assert measured_names == [small_actor.name]  # p4 measured & committed, then paused before a0!
+    committed_meas = arch_bundle.read_json(root / "screen/measurements.json")
+    assert set(committed_meas.keys()) == {"p4"}
+
+    # Resume without stop_flag: p4 is reused from measurements.json and only a0 is measured!
+    measured_names.clear()
+    monkeypatch.setattr(arch_bundle, "measure_actor", lambda p, dev, **kw: (measured_names.append(p.name) or real_measure(p, dev, **kw)))
+    r_resume = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, p4_state=state_dir, toy=True, vrpo_hours=10.0, root=root
+    )
+    scr_done = r_resume.screen(until)
+    assert scr_done["complete"] is True
+    assert measured_names == ["best_actor.pt"]  # only a0 measured on resume!
+    monkeypatch.setattr(arch_bundle, "measure_actor", real_measure)
+
+    # 7e. Failed smoke attempts preserve previous totals and add the failed attempt's wall time.
+    smoke_root = tmp_path / "smoke_fail_acc"
+    monkeypatch.setattr(arch_bundle, "ARMS", arch_bundle.TOY_ARMS)
+    s1 = arch_bundle.smoke(smoke_root, small_actor, CPU, until, p4_best=small_actor)
+    assert s1["complete"] is True and s1["invocations"] == 1
+    prev_wall = s1["cumulative_wall_seconds"]
+
+    def failing_verify(*args, **kwargs):
+        time.sleep(0.06)
+        raise RuntimeError("simulated smoke failure")
+
+    monkeypatch.setattr(arch_bundle, "verify_a0_reproduces_qnet", failing_verify)
+    with pytest.raises(RuntimeError, match="simulated smoke failure"):
+        arch_bundle.smoke(smoke_root, small_actor, CPU, until, p4_best=small_actor)
+    failed_rec = arch_bundle.read_json(smoke_root / "smoke/result.json")
+    assert failed_rec["complete"] is False
+    assert failed_rec["status"] == "failed"
+    assert failed_rec["invocations"] == 2
+    assert failed_rec["wall_seconds"] >= 0.05
+    assert failed_rec["cumulative_wall_seconds"] > prev_wall
