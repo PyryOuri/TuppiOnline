@@ -565,9 +565,17 @@ class Learner:
             old.unlink()
 
     # ---------------------------------------------------------------- resume
+    def _checkpoint_extra(self) -> dict:
+        """Optional subclass metadata persisted inside the rotating checkpoint state."""
+        return {}
+
+    def _on_restore(self, saved: dict) -> None:
+        """Optional subclass validation/restore hook invoked before loading rotating state."""
+        pass
+
     def state(self) -> dict:
         cpu = lambda sd: {k: v.detach().cpu() for k, v in sd.items()}  # noqa: E731
-        return {
+        payload = {
             "config": asdict(self.cfg), "iteration": self.iteration,
             "actor_config": self.actor.config, "actor": cpu(self.actor.state_dict()),
             "ema": cpu(self.ema.state_dict()) if self.ema is not None else None,
@@ -584,6 +592,8 @@ class Learner:
             "counted_gpu_seconds": self.counted_gpu_seconds,
             "last_row": self.last_row,
         }
+        payload.update(self._checkpoint_extra())
+        return payload
 
     def save(self) -> Path:
         path = self.store.save(self.state())
@@ -597,6 +607,7 @@ class Learner:
             return False
         if s["actor_config"] != self.actor.config or s["critic_config"] != self.critic.config:
             raise ValueError("the checkpoint's network shapes differ from this configuration")
+        self._on_restore(s)
         self.actor.load_state_dict(s["actor"])
         if self.ema is not None:
             self.ema.load_state_dict(s.get("ema") or s["actor"])

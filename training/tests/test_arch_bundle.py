@@ -2028,3 +2028,316 @@ def test_task_h_smaller_items(small_actor, tmp_path, monkeypatch):
     assert failed_rec["invocations"] == 2
     assert failed_rec["wall_seconds"] >= 0.05
     assert failed_rec["cumulative_wall_seconds"] > prev_wall
+
+
+def test_decide_writes_formal_decision_before_supplemental_scan_io_error(small_actor, tmp_path, monkeypatch):
+    """Task J item 1: decide() writes decide/result.json BEFORE scanning supplemental caches
+    (`equal_iter_eval_*.json`), and an injected I/O error in that enumeration still leaves
+    the formal decision committed and complete."""
+    root = tmp_path / arch_bundle.ROOT
+    runner = arch_bundle.ArchBundle(tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root)
+    until = time.monotonic() + 300.0
+    for arm in ("a0", "a1"):
+        assert runner.distill(arm, until)["complete"]
+        assert runner.vrpo(arm, until)["complete"]
+    equity_refit.write_json(
+        root / "distill_a2/result.json",
+        dict(complete=True, arm="a2", parity_passed=False, status="distillation failure", counted_gpu_seconds=0.1),
+    )
+    assert runner.vrpo("a2", until)["skipped"] is True
+    assert runner.screen(until)["complete"]
+
+    dec_baseline = runner.decide(until=until)
+    assert dec_baseline["complete"] is True
+    (root / "decide/result.json").unlink()
+
+    seen_formal_before_scan = []
+    real_glob = Path.glob
+
+    def failing_supplemental_glob(self, pattern, *args, **kwargs):
+        if pattern == "equal_iter_eval_*.json":
+            cur = arch_bundle.read_json(root / "decide/result.json")
+            seen_formal_before_scan.append(bool(cur and cur.get("complete") and cur.get("outcome")))
+            raise OSError("injected I/O error enumerating equal_iter_eval cache")
+        return real_glob(self, pattern, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "glob", failing_supplemental_glob)
+    dec_err = runner.decide(until=until)
+    monkeypatch.setattr(Path, "glob", real_glob)
+
+    assert seen_formal_before_scan == [True]
+    assert dec_err["complete"] is True
+    assert dec_err["outcome"] == dec_baseline["outcome"]
+    assert dec_err["equal_iteration"]["complete"] is False
+    assert dec_err["equal_iteration"]["status"] == "error"
+    assert "injected I/O error" in dec_err["equal_iteration"]["error"]
+    persisted = arch_bundle.read_json(root / "decide/result.json")
+    assert persisted["complete"] is True
+    assert persisted["outcome"] == dec_baseline["outcome"]
+
+
+def test_screen_decide_and_compress_enforce_runtime_vs_training(small_actor, tmp_path, monkeypatch):
+    """Task J item 2: screen compares its runtime against recorded VRPO training fingerprints
+    before accepting/writing any chunk; decide re-checks screen baseline vs VRPO; compress
+    applies the same check to compression screen vs compression distillation."""
+    root = tmp_path / arch_bundle.ROOT
+    sim = {"torch": "2.5.0", "gpu": "NVIDIA A100-SXM4-40GB", "tf32": True}
+    real_fp = arch_bundle.runtime_fingerprint
+
+    def fake_fp(dev):
+        return {
+            **real_fp(dev),
+            "torch_version": sim["torch"],
+            "gpu_name": sim["gpu"],
+            "cuda_matmul_allow_tf32": sim["tf32"],
+        }
+
+    monkeypatch.setattr(arch_bundle, "runtime_fingerprint", fake_fp)
+    monkeypatch.setattr(arch_bundle, "_gpu_name", lambda dev: sim["gpu"])
+    until = time.monotonic() + 300.0
+
+    r_strict = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root, allow_runtime_change=False
+    )
+    r_override = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root, allow_runtime_change=True
+    )
+
+    assert r_strict.distill("a0", until)["complete"]
+    assert r_strict.vrpo("a0", until)["complete"]
+    for arm in ("a1", "a2"):
+        equity_refit.write_json(
+            root / f"distill_{arm}/result.json",
+            dict(complete=True, arm=arm, parity_passed=False, status="distillation failure", counted_gpu_seconds=0.1),
+        )
+        assert r_strict.vrpo(arm, until)["skipped"] is True
+
+    # 1. Simulated torch change in strict mode -> screen refuses BEFORE writing manifest or any chunk.
+    sim["torch"] = "2.6.0"
+    with pytest.raises(ValueError, match="ALLOW_RUNTIME_CHANGE"):
+        r_strict.screen(until)
+    assert not (root / "screen/seed_manifest.json").exists()
+
+    # 2. GPU-model change with override ON -> screen refuses BEFORE writing manifest or any chunk.
+    sim["torch"] = "2.5.0"
+    sim["gpu"] = "NVIDIA H100"
+    with pytest.raises(ValueError, match="hardware/arithmetic flags"):
+        r_override.screen(until)
+    assert not (root / "screen/seed_manifest.json").exists()
+
+    # 3. TF32 change with override ON -> screen refuses BEFORE writing manifest or any chunk.
+    sim["gpu"] = "NVIDIA A100-SXM4-40GB"
+    sim["tf32"] = False
+    with pytest.raises(ValueError, match="hardware/arithmetic flags"):
+        r_override.screen(until)
+    assert not (root / "screen/seed_manifest.json").exists()
+
+    # 4. Version-only change with override ON -> screen succeeds, then strict decide() refuses screen baseline vs VRPO,
+    #    override decide() accepts it, and tampered TF32/GPU on screen manifest is refused even with override!
+    sim["tf32"] = True
+    sim["torch"] = "2.6.0"
+    assert r_override.screen(until)["complete"] is True
+    with pytest.raises(ValueError, match="ALLOW_RUNTIME_CHANGE"):
+        r_strict.decide(until=until)
+    dec_ok = r_override.decide(until=until)
+    assert dec_ok["complete"] is True
+
+    manifest_path = root / "screen/seed_manifest.json"
+    orig_manifest = arch_bundle.read_json(manifest_path)
+    equity_refit.write_json(
+        manifest_path,
+        {**orig_manifest, "runtime_fingerprint": {**orig_manifest["runtime_fingerprint"], "cuda_matmul_allow_tf32": False}},
+    )
+    with pytest.raises(ValueError, match="hardware/arithmetic flags"):
+        r_override.decide(until=until)
+    equity_refit.write_json(manifest_path, orig_manifest)
+
+    # 5. Compression screen vs compression distillation: finish compression distill on 2.5.0 (screen deadline expired),
+    #    then verify compression screen refuses torch change in strict mode and GPU/TF32 change under override!
+    sim["torch"] = "2.5.0"
+    sim["gpu"] = "NVIDIA A100-SXM4-40GB"
+    sim["tf32"] = True
+    paused_comp = r_strict.compress(until, force_winner="a0", screen_until=time.monotonic() - 1.0)
+    assert paused_comp["complete"] is False
+    assert paused_comp["distill"]["complete"] is True
+    # Remove compress/seed_manifest.json and outer compress/result.json so compression screen check vs distill is tested directly.
+    (root / "compress/seed_manifest.json").unlink(missing_ok=True)
+    (root / "compress/result.json").unlink(missing_ok=True)
+
+    # 5a. Torch version change in strict mode -> refused before writing compress/seed_manifest.json.
+    sim["torch"] = "2.6.0"
+    with pytest.raises(ValueError, match="ALLOW_RUNTIME_CHANGE"):
+        r_strict.compress(until, force_winner="a0")
+    assert not (root / "compress/seed_manifest.json").exists()
+
+    # 5b. GPU change with override ON -> refused before writing compress/seed_manifest.json.
+    sim["torch"] = "2.5.0"
+    sim["gpu"] = "NVIDIA H100"
+    with pytest.raises(ValueError, match="hardware/arithmetic flags"):
+        r_override.compress(until, force_winner="a0")
+    assert not (root / "compress/seed_manifest.json").exists()
+
+    # 5c. TF32 change with override ON -> refused before writing compress/seed_manifest.json.
+    sim["gpu"] = "NVIDIA A100-SXM4-40GB"
+    sim["tf32"] = False
+    with pytest.raises(ValueError, match="hardware/arithmetic flags"):
+        r_override.compress(until, force_winner="a0")
+    assert not (root / "compress/seed_manifest.json").exists()
+
+    # 5d. In-call runtime switch between completed compress distill (2.5.0) and compress screen (TF32=False) with override ON -> refused!
+    sim["tf32"] = True
+    real_dataset_summary = arch_bundle._BundledDistiller.dataset_summary
+
+    def switch_tf32_after_distill(self, *args, **kwargs):
+        out = real_dataset_summary(self, *args, **kwargs)
+        sim["tf32"] = False
+        return out
+
+    monkeypatch.setattr(arch_bundle._BundledDistiller, "dataset_summary", switch_tf32_after_distill)
+    with pytest.raises(ValueError, match="compress screen vs compress distill.*hardware/arithmetic flags"):
+        r_override.compress(until, force_winner="a0")
+    assert not (root / "compress/seed_manifest.json").exists()
+
+
+def test_vrpo_checkpoint_runtime_history_survives_hard_kill_after_periodic_save(small_actor, tmp_path, monkeypatch):
+    """Task J item 3 (re-review scenario): pause VRPO on runtime A, save iteration 2 on runtime B
+    under ALLOW_RUNTIME_CHANGE, interrupt immediately after the periodic save (outer result still on A),
+    then strict resume on A MUST refuse; override resume on A MUST accept and list both A and B in
+    result.json, decide/result.json, and SUMMARY.json."""
+    root = tmp_path / arch_bundle.ROOT
+    sim = {"torch": "2.5.0"}
+    real_fp = arch_bundle.runtime_fingerprint
+
+    def fake_fp(dev):
+        return {**real_fp(dev), "torch_version": sim["torch"]}
+
+    monkeypatch.setattr(arch_bundle, "runtime_fingerprint", fake_fp)
+    until = time.monotonic() + 300.0
+
+    r_strict = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root, allow_runtime_change=False
+    )
+    assert r_strict.distill("a0", until)["complete"]
+    for arm in ("a1", "a2"):
+        equity_refit.write_json(
+            root / f"distill_{arm}/result.json",
+            dict(complete=True, arm=arm, parity_passed=False, status="distillation failure", counted_gpu_seconds=0.1),
+        )
+        assert r_strict.vrpo(arm, until)["skipped"] is True
+
+    # 1. Pause A0 at iteration 1 on runtime A.
+    p1 = r_strict.vrpo("a0", until, max_iters=1)
+    assert p1["complete"] is False and p1["iterations"] == 1
+    ckpt_after_1 = checkpoint.Rotating(root / "vrpo_a0/ckpt").load()
+    assert ckpt_after_1["iteration"] == 1
+    assert [fp["torch_version"] for fp in ckpt_after_1["runtime_fingerprints"]] == ["2.5.0"]
+
+    # 2. Switch to runtime B under override, force periodic save at iteration 2, and hard-kill right after save!
+    sim["torch"] = "2.6.0"
+    r_override_periodic = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, save_minutes=0.0,
+        root=root, allow_runtime_change=True,
+    )
+    real_save = arch_bundle.vrpo_gpu.Learner.save
+
+    def save_then_kill(self):
+        path = real_save(self)
+        raise RuntimeError("simulated hard kill right after periodic save")
+
+    monkeypatch.setattr(arch_bundle.vrpo_gpu.Learner, "save", save_then_kill)
+    with pytest.raises(RuntimeError, match="simulated hard kill"):
+        r_override_periodic.vrpo("a0", until)
+    monkeypatch.setattr(arch_bundle.vrpo_gpu.Learner, "save", real_save)
+
+    # Verify the exact re-review state: checkpoint is at iter 2 with [A, B], outer result still says iter 1 with [A]!
+    ckpt_after_2 = checkpoint.Rotating(root / "vrpo_a0/ckpt").load()
+    assert ckpt_after_2["iteration"] == 2
+    assert [fp["torch_version"] for fp in ckpt_after_2["runtime_fingerprints"]] == ["2.5.0", "2.6.0"]
+    outer_res = arch_bundle.read_json(root / "vrpo_a0/result.json")
+    assert outer_res["iterations"] == 1
+    assert [fp["torch_version"] for fp in outer_res["runtime_fingerprints"]] == ["2.5.0"]
+
+    # 3. Switch back to runtime A and resume STRICTLY -> MUST be refused!
+    sim["torch"] = "2.5.0"
+    with pytest.raises(ValueError, match="ALLOW_RUNTIME_CHANGE"):
+        r_strict.vrpo("a0", until)
+
+    # 4. Resume on runtime A WITH override -> accepted, completes, and lists BOTH A and B everywhere!
+    r_override = arch_bundle.ArchBundle(
+        tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root, allow_runtime_change=True
+    )
+    v0_done = r_override.vrpo("a0", until)
+    assert v0_done["complete"] is True
+    assert {fp["torch_version"] for fp in v0_done["runtime_fingerprints"]} == {"2.5.0", "2.6.0"}
+    assert {fp["torch_version"] for fp in v0_done["fit"]["runtime_fingerprints"]} == {"2.5.0", "2.6.0"}
+
+    assert r_override.screen(until)["complete"] is True
+    dec = r_override.decide(until=until)
+    assert dec["complete"] is True
+    assert dec["runtime_changed"] is True
+    dec_by_ver = {e["fingerprint"]["torch_version"]: set(e["parts"]) for e in dec["runtime_fingerprints"]}
+    assert "vrpo_a0" in dec_by_ver["2.5.0"] and "vrpo_a0" in dec_by_ver["2.6.0"]
+
+    summ = arch_bundle.summary(root)
+    assert summ["runtime_changed"] is True
+    summ_by_ver = {e["fingerprint"]["torch_version"]: set(e["parts"]) for e in summ["runtime_fingerprints"]}
+    assert "vrpo_a0" in summ_by_ver["2.5.0"] and "vrpo_a0" in summ_by_ver["2.6.0"]
+
+
+def test_p4_state_resolver_slot_fallback_on_unreadable_sibling(small_actor, tmp_path, monkeypatch):
+    """Task J item 4: resolve_p4_state skips an unreadable sibling slot (including ValueError
+    during deserialization), selects the newest readable slot, validates it, and checks its digest."""
+    state_dir = tmp_path / "p4_fallback"
+    arch_bundle._build_toy_p4_state(state_dir, small_actor, small_actor, CPU)
+    ckpt_dir = state_dir / "ckpt"
+    valid_slot = ckpt_dir / "state_a.pt"
+    corrupt_slot = ckpt_dir / "state_b.pt"
+    assert valid_slot.is_file()
+
+    # 1. Sibling slot raises ValueError during torch.load -> resolver skips sibling and picks valid_slot!
+    corrupt_slot.write_bytes(b"not a valid checkpoint payload")
+    real_load = torch.load
+
+    def load_value_error_on_b(path, *args, **kwargs):
+        if Path(path) == corrupt_slot:
+            raise ValueError("simulated deserialization ValueError on sibling slot")
+        return real_load(path, *args, **kwargs)
+
+    monkeypatch.setattr(arch_bundle.torch, "load", load_value_error_on_b)
+    resolved_path, info = arch_bundle.resolve_p4_state(state_dir, expected_iteration=1)
+    monkeypatch.setattr(arch_bundle.torch, "load", real_load)
+
+    assert resolved_path == valid_slot
+    assert info["sha256"] == arch_bundle.sha256(valid_slot)
+    assert info["iteration"] == 1
+
+    # 2. Also works when state_a.pt is corrupt and state_b.pt is the valid slot!
+    valid_bytes = valid_slot.read_bytes()
+    corrupt_slot.write_bytes(valid_bytes)
+    valid_slot.write_bytes(b"truncated")
+    resolved_path_2, info_2 = arch_bundle.resolve_p4_state(state_dir, expected_iteration=1)
+    assert resolved_path_2 == corrupt_slot
+    assert info_2["sha256"] == arch_bundle.sha256(corrupt_slot)
+
+
+def test_vrpo_gpu_refusal_names_allow_other_gpu_and_runbook_mentions_override(small_actor, tmp_path, monkeypatch):
+    """Task J item 5 (minor): VRPO GPU-name refusal message names ALLOW_OTHER_GPU, and
+    training/BUNDLE_ARCH_20261201.md decision step mentions the ALLOW_RUNTIME_CHANGE version-only exception."""
+    root = tmp_path / arch_bundle.ROOT
+    gpu = {"name": "NVIDIA A100-SXM4-40GB"}
+    monkeypatch.setattr(arch_bundle, "_gpu_name", lambda dev: gpu["name"])
+
+    runner = arch_bundle.ArchBundle(tmp_path, small_actor, small_actor, "", CPU, toy=True, vrpo_hours=10.0, root=root)
+    until = time.monotonic() + 300.0
+    assert runner.distill("a0", until)["complete"]
+    assert runner.distill("a1", until)["complete"]
+    assert runner.vrpo("a0", until)["complete"]
+
+    gpu["name"] = "NVIDIA H100"
+    with pytest.raises(ValueError, match="ALLOW_OTHER_GPU"):
+        runner.vrpo("a1", until)
+
+    runbook = (Path(__file__).resolve().parents[1] / "BUNDLE_ARCH_20261201.md").read_text()
+    decide_line = [line for line in runbook.splitlines() if line.startswith("5. **Pre-registered decision")][0]
+    assert "ALLOW_RUNTIME_CHANGE" in decide_line
+    assert "version" in decide_line

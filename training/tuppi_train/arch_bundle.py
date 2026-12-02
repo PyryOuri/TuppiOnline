@@ -437,12 +437,28 @@ def _check_screen_chunk(
     return chunk_fp
 
 
+GATING_RUNTIME_PARTS = (
+    "distill_a0",
+    "distill_a1",
+    "distill_a2",
+    "vrpo_a0",
+    "vrpo_a1",
+    "vrpo_a2",
+    "screen",
+)
+
+
 def collect_runtime_fingerprints(
     root: Path,
     *,
     extra_entries: list[tuple[str, dict]] | None = None,
+    include_supplemental: bool = True,
 ) -> dict:
-    """Collect every distinct runtime fingerprint observed across all bundle parts with the parts that used it."""
+    """Collect every distinct runtime fingerprint observed across bundle parts with the parts that used it.
+
+    When `include_supplemental=False`, scans only gating inputs (`distill_*`, `vrpo_*`, `screen`)
+    and `extra_entries`, skipping supplemental caches (`equal_iter_eval_*.json`) and non-gating parts.
+    """
     by_key: dict[str, dict] = {}
     parts_by_key: dict[str, list[str]] = {}
 
@@ -468,7 +484,8 @@ def collect_runtime_fingerprints(
         except Exception:
             return None
 
-    for part in PARTS:
+    parts_to_scan = PARTS if include_supplemental else GATING_RUNTIME_PARTS
+    for part in parts_to_scan:
         res = _safe_json(root / part / "result.json")
         if isinstance(res, dict):
             _add_many(
@@ -650,13 +667,15 @@ def resolve_p4_state(p4_state: Path, *, expected_iteration: int) -> tuple[Path, 
             try:
                 cand_digest = sha256(candidate)
                 loaded = torch.load(candidate, map_location="cpu", weights_only=False)
-                if cand_digest != sha256(candidate):
-                    raise ValueError(f"{candidate}: P4 training state changed while loading")
-            except ValueError:
-                raise
-            except Exception:
+            except Exception as error:
+                print(f"checkpoint {candidate} unreadable ({type(error).__name__}); skipped", flush=True)
                 continue
-            if loaded.get("format") != checkpoint.FORMAT:
+            if (
+                not isinstance(loaded, dict)
+                or loaded.get("format") != checkpoint.FORMAT
+                or "iteration" not in loaded
+                or "saved_at" not in loaded
+            ):
                 continue
             key = (loaded["iteration"], loaded["saved_at"])
             if best_key is None or key > best_key:
@@ -666,6 +685,8 @@ def resolve_p4_state(p4_state: Path, *, expected_iteration: int) -> tuple[Path, 
                 digest = cand_digest
         if state is None or resolved_path is None or digest is None:
             raise FileNotFoundError(f"no readable P4 training state checkpoint in {p4_state}")
+        if digest != sha256(resolved_path):
+            raise ValueError(f"{resolved_path}: P4 training state changed while loading")
     elif p4_state.is_file():
         resolved_path = p4_state
         digest = sha256(p4_state)
@@ -902,6 +923,51 @@ class _BundledDistiller(arch_distill.Distiller):
             runtime_fingerprint=self.runtime_fp,
             runtime_fingerprints=_unique_fingerprints(self._restored_fps, fps, self.runtime_fp),
         )
+
+
+class _BundledVRPOLearner(vrpo_gpu.Learner):
+    """Subclass of `vrpo_gpu.Learner` that persists runtime fingerprint history inside each rotating
+    checkpoint state and validates every restored entry against the current runtime."""
+
+    def __init__(
+        self,
+        cfg: vrpo_gpu.Config,
+        out: Path,
+        dev: torch.device | None = None,
+        *,
+        runtime_fp: dict | None = None,
+        allow_runtime_change: bool = False,
+    ):
+        self.allow_runtime_change = bool(allow_runtime_change)
+        target_dev = torch.device(dev) if dev is not None else device.pick()
+        self.runtime_fp = dict(runtime_fp) if runtime_fp is not None else configure_runtime(target_dev, tf32=True)
+        self.runtime_fingerprints: list[dict] = []
+        super().__init__(cfg, out, target_dev)
+
+    def _checkpoint_extra(self) -> dict:
+        self.runtime_fingerprints = _unique_fingerprints(self.runtime_fingerprints, self.runtime_fp)
+        return dict(
+            runtime_fingerprint=self.runtime_fp,
+            runtime_fingerprints=list(self.runtime_fingerprints),
+        )
+
+    def _on_restore(self, saved: dict) -> None:
+        saved_fps = _unique_fingerprints(
+            saved.get("runtime_fingerprint"),
+            saved.get("runtime_fingerprints"),
+        )
+        if not saved_fps:
+            raise ValueError(
+                f"{self.out}/ckpt: VRPO checkpoint is missing runtime_fingerprint; refusing to restore"
+            )
+        for fp in saved_fps:
+            check_runtime_fingerprint_compatible(
+                fp,
+                self.runtime_fp,
+                allow_runtime_change=self.allow_runtime_change,
+                context=f"{self.out}/ckpt",
+            )
+        self.runtime_fingerprints = list(saved_fps)
 
 
 def check_parity_gate(mean: float, threshold: float = PARITY_THRESHOLD) -> dict:
@@ -1814,19 +1880,22 @@ class ArchBundle:
                 if gpus[current_arm] != require_gpu and not allow_current_mismatch:
                     raise ValueError(
                         f"vrpo_{current_arm}: current GPU {require_gpu!r} differs from recorded VRPO GPU "
-                        f"{gpus[current_arm]!r}; refusing to mix GPUs on the same arm"
+                        f"{gpus[current_arm]!r}; refusing to mix GPUs on the same arm "
+                        "(neither ALLOW_OTHER_GPU nor ALLOW_RUNTIME_CHANGE permits mixing different GPU models)"
                     )
             else:
                 check_gpus = {**gpus, current_arm: require_gpu}
                 if len(set(check_gpus.values())) > 1:
                     raise ValueError(
                         f"VRPO arms ran on different GPU models ({check_gpus}); "
-                        "every arm's VRPO must run on the same GPU model"
+                        "every arm's VRPO must run on the same GPU model "
+                        "(neither ALLOW_OTHER_GPU nor ALLOW_RUNTIME_CHANGE permits mixing different GPU models)"
                     )
         unique = sorted(set(gpus.values()))
         if len(unique) > 1:
             raise ValueError(
-                f"VRPO arms ran on different GPU models ({gpus}); every arm's VRPO must run on the same GPU model"
+                f"VRPO arms ran on different GPU models ({gpus}); every arm's VRPO must run on the same GPU model "
+                "(neither ALLOW_OTHER_GPU nor ALLOW_RUNTIME_CHANGE permits mixing different GPU models)"
             )
         return gpus
 
@@ -1836,6 +1905,8 @@ class ArchBundle:
         current_arm: str | None = None,
         require_runtime: dict | None = None,
         allow_current_mismatch: bool = False,
+        compare_runtime: dict | None = None,
+        compare_context: str = "runtime",
     ) -> dict[str, dict]:
         """Verify all non-skipped VRPO arms used compatible training runtime fingerprints (Case 2, Finding G).
 
@@ -1917,6 +1988,15 @@ class ArchBundle:
                             allow_runtime_change=self.allow_runtime_change,
                             context=f"vrpo_{current_arm} vs vrpo_{other_arm}",
                         )
+        if compare_runtime is not None:
+            for other_arm, fps in arm_fps.items():
+                for fp in fps:
+                    check_runtime_fingerprint_compatible(
+                        fp,
+                        compare_runtime,
+                        allow_runtime_change=self.allow_runtime_change,
+                        context=f"{compare_context} vs vrpo_{other_arm}",
+                    )
         return primary_fps
 
     def _check_distill_runtime_against_existing(self, arm: str, runtime_fp: dict) -> None:
@@ -2511,17 +2591,30 @@ class ArchBundle:
         out: Path,
         *,
         p4_state: tuple[Path, dict] | None = None,
-    ) -> vrpo_gpu.Learner:
+        runtime_fp: dict | None = None,
+    ) -> _BundledVRPOLearner:
         p4_state_path, p4_state_info = p4_state if p4_state is not None else self._resolve_p4_state()
         cfg = self._vrpo_config(arm, student_path)
         inputs_path = out / "inputs.json"
         hashes = self._vrpo_inputs_record(arm, student_path, cfg, p4_state_info=p4_state_info)
+        if runtime_fp is not None:
+            hashes["runtime_fingerprint"] = dict(runtime_fp)
         saved_inputs = read_json(inputs_path)
         if saved_inputs is not None:
             self._validate_vrpo_inputs(arm, saved_inputs, hashes, allow_gpu_mismatch=False)
         else:
             write_json(inputs_path, hashes)
-        learner = vrpo_gpu.Learner(cfg, out, self.dev)
+        try:
+            learner = _BundledVRPOLearner(
+                cfg,
+                out,
+                self.dev,
+                runtime_fp=hashes["runtime_fingerprint"],
+                allow_runtime_change=self.allow_runtime_change,
+            )
+        except Exception:
+            native.set_offer_model(None)
+            raise
         if learner.iteration == 0 and sha256(p4_state_path) != p4_state_info["sha256"]:
             raise ValueError(f"{p4_state_path}: P4 training state changed while initializing vrpo_{arm}")
         # Drop any orphaned evaluation actors written after the last committed checkpoint.
@@ -2652,12 +2745,13 @@ class ArchBundle:
         t_wall = time.perf_counter()
 
         if fit is None:
-            learner = self._open_vrpo(arm, student_path, out, p4_state=p4_state)
+            learner = self._open_vrpo(arm, student_path, out, p4_state=p4_state, runtime_fp=runtime_fp)
             saved_inputs = read_json(out / "inputs.json")
             train_fps = _unique_fingerprints(
                 (saved_inputs or {}).get("runtime_fingerprint"),
                 (existing or {}).get("runtime_fingerprint"),
                 (existing or {}).get("runtime_fingerprints"),
+                getattr(learner, "runtime_fingerprints", None),
                 runtime_fp,
             )
             iters_this_call = 0
@@ -2908,18 +3002,19 @@ class ArchBundle:
                     allow_runtime_change=self.allow_runtime_change,
                     context=f"vrpo_{arm} inputs.json vs fit.json",
                 )
-            if not allow_fit_only_mismatch:
-                check_runtime_fingerprint_compatible(
-                    recorded_rt,
-                    runtime_fp,
-                    allow_runtime_change=self.allow_runtime_change,
-                    context=f"vrpo_{arm} fit-only recovery",
-                )
             recorded_train_fps = _unique_fingerprints(
                 (saved_inputs or {}).get("runtime_fingerprint"),
                 fit.get("runtime_fingerprint"),
                 fit.get("runtime_fingerprints"),
             )
+            if not allow_fit_only_mismatch:
+                for fp in recorded_train_fps:
+                    check_runtime_fingerprint_compatible(
+                        fp,
+                        runtime_fp,
+                        allow_runtime_change=self.allow_runtime_change,
+                        context=f"vrpo_{arm} fit-only recovery",
+                    )
 
         # Rebuild best_actor.pt atomically from the committed monitor evaluation checkpoint.
         selected = self._eval_actor_path(out, fit["best"]["iteration"])
@@ -2961,12 +3056,18 @@ class ArchBundle:
     # ---------------------------------------------------------------- screen
     def _collect_screen_actors(
         self,
+        *,
+        compare_runtime: dict | None = None,
+        compare_context: str = "screen",
     ) -> tuple[dict[str, Path], dict[str, str], dict[str, dict], dict[str, str], dict[str, dict]]:
         actors: dict[str, Path] = {"p4": self.p4_best}
         skipped_arms: dict[str, str] = {}
         arm_metadata: dict[str, dict] = {}
         vrpo_gpus = self._check_vrpo_gpu_consistency()
-        vrpo_runtimes = self._check_vrpo_runtime_consistency()
+        vrpo_runtimes = self._check_vrpo_runtime_consistency(
+            compare_runtime=compare_runtime,
+            compare_context=compare_context,
+        )
         for arm in ARM_NAMES:
             vrpo_res = read_json(self.root / f"vrpo_{arm}/result.json")
             if not vrpo_res or not vrpo_res.get("complete"):
@@ -3007,11 +3108,14 @@ class ArchBundle:
         runtime_fp = configure_runtime(self.dev, tf32=True)
         gpu_name = _gpu_name(self.dev)
         out = self.root / "screen"
-        out.mkdir(parents=True, exist_ok=True)
         result_path = out / "result.json"
         existing = read_json(result_path)
 
-        actors, skipped_arms, arm_metadata, vrpo_gpus, vrpo_runtimes = self._collect_screen_actors()
+        actors, skipped_arms, arm_metadata, vrpo_gpus, vrpo_runtimes = self._collect_screen_actors(
+            compare_runtime=runtime_fp,
+            compare_context="screen",
+        )
+        out.mkdir(parents=True, exist_ok=True)
         extra_hashes = dict(
             equity_sha256=sha256(EQUITY),
             visits_sha256=sha256(bundle.VISITS),
@@ -3034,6 +3138,10 @@ class ArchBundle:
                 manifest,
                 allow_runtime_change=self.allow_runtime_change,
                 context="screen/seed_manifest.json",
+            )
+            self._check_vrpo_runtime_consistency(
+                compare_runtime=previous.get("runtime_fingerprint"),
+                compare_context="screen/seed_manifest.json",
             )
         else:
             write_json(manifest_path, manifest)
@@ -3163,6 +3271,10 @@ class ArchBundle:
                 raise ValueError(f"decide: screen/seed_manifest.json {key!r} differs from expected/committed values")
         if not isinstance(manifest.get("runtime_fingerprint"), dict) or not manifest["runtime_fingerprint"]:
             raise ValueError("decide: screen/seed_manifest.json is missing runtime_fingerprint")
+        self._check_vrpo_runtime_consistency(
+            compare_runtime=manifest["runtime_fingerprint"],
+            compare_context="decide: screen/seed_manifest.json",
+        )
 
         values_by_arm = load_screen_values(
             screen_dir, manifest, allow_runtime_change=self.allow_runtime_change
@@ -3198,7 +3310,11 @@ class ArchBundle:
         out = self.root / "decide"
         out.mkdir(parents=True, exist_ok=True)
         existing = read_json(out / "result.json")
-        rt_info = collect_runtime_fingerprints(self.root, extra_entries=[("decide", runtime_fp)])
+        rt_info = collect_runtime_fingerprints(
+            self.root,
+            extra_entries=[("decide", runtime_fp)],
+            include_supplemental=False,
+        )
 
         decision.update(
             gpu_name=gpu_name,
@@ -3221,8 +3337,9 @@ class ArchBundle:
         )
         write_json(out / "result.json", decision)
 
-        # Supplemental equal-iteration report (offline pass + optional checkpoint evaluation) runs AFTER
-        # the formal decision is durably written, wrapped so any error only marks the report incomplete.
+        # Supplemental equal-iteration report (offline pass + optional checkpoint evaluation) and
+        # supplemental runtime-provenance scan run AFTER the formal decision is durably written,
+        # wrapped so any error only marks the supplemental report incomplete.
         eval_base = 8 if self.toy else 2048
         eval_chunk = 4 if self.toy else 256
         try:
@@ -3250,6 +3367,11 @@ class ArchBundle:
                 )
             else:
                 eq_report = offline_eq
+            rt_info = collect_runtime_fingerprints(
+                self.root,
+                extra_entries=[("decide", runtime_fp)],
+                include_supplemental=True,
+            )
         except Exception as exc:
             eq_report = dict(
                 complete=False,
@@ -3259,7 +3381,6 @@ class ArchBundle:
                 eval_seconds=0.0,
             )
 
-        rt_info = collect_runtime_fingerprints(self.root, extra_entries=[("decide", runtime_fp)])
         decision.update(
             runtime_fingerprints=rt_info["fingerprints"],
             runtime_changed=rt_info["runtime_changed"],
@@ -3433,12 +3554,22 @@ class ArchBundle:
             _copy_atomic(student_src, compressed_actor)
 
         screen_dir = out / "screen"
+        screen_runtime_fp = configure_runtime(self.dev, tf32=True)
+        distill_train_fps = _unique_fingerprints(
+            distiller._restored_fps,
+            [e.get("runtime_fingerprint") for e in distiller._chunk_fingerprints.values() if isinstance(e, dict)],
+        )
+        if not distill_train_fps:
+            distill_train_fps = _unique_fingerprints(
+                distill_fp_summary.get("runtime_fingerprint"),
+                distill_fp_summary.get("runtime_fingerprints"),
+            )
         actors = dict(compressed=compressed_actor, p4=self.p4_best)
         extra_hashes = dict(
             equity_sha256=sha256(EQUITY),
             visits_sha256=sha256(bundle.VISITS),
             code_revision=_git_revision(),
-            runtime_fingerprint=runtime_fp,
+            runtime_fingerprint=screen_runtime_fp,
         )
         manifest = dict(
             winner=winner,
@@ -3452,6 +3583,20 @@ class ArchBundle:
         )
         manifest_path = out / "seed_manifest.json"
         previous = read_json(manifest_path)
+        for fp in distill_train_fps:
+            check_runtime_fingerprint_compatible(
+                fp,
+                screen_runtime_fp,
+                allow_runtime_change=self.allow_runtime_change,
+                context="compress screen vs compress distill",
+            )
+            if previous is not None:
+                check_runtime_fingerprint_compatible(
+                    fp,
+                    previous.get("runtime_fingerprint"),
+                    allow_runtime_change=self.allow_runtime_change,
+                    context="compress/seed_manifest.json vs compress distill",
+                )
         if previous is not None:
             _validate_manifest_with_runtime(
                 previous,
@@ -3475,6 +3620,7 @@ class ArchBundle:
             distill_fp_summary.get("runtime_fingerprints"),
             (previous or {}).get("runtime_fingerprint"),
             *[s.get("runtime_fingerprints") for s in screens.values()],
+            screen_runtime_fp,
             runtime_fp,
         )
 
