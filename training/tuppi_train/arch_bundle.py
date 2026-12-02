@@ -3310,20 +3310,10 @@ class ArchBundle:
         out = self.root / "decide"
         out.mkdir(parents=True, exist_ok=True)
         existing = read_json(out / "result.json")
-        # The runtime inventory is audit-only (the gating runtimes were checked above), so a file-system
-        # error while listing it must not prevent the formal decision from being written.
-        try:
-            rt_info = collect_runtime_fingerprints(
-                self.root,
-                extra_entries=[("decide", runtime_fp)],
-                include_supplemental=False,
-            )
-        except Exception as exc:
-            rt_info = dict(
-                fingerprints=None,
-                runtime_changed=None,
-                runtime_warning=f"runtime inventory failed: {type(exc).__name__}: {exc}",
-            )
+        # The runtime inventory is audit-only (the gating runtimes were checked above). It is listed only
+        # after the formal decision is on disk, so neither an error nor an interruption while listing it
+        # can leave the decision unwritten.
+        rt_info = dict(fingerprints=None, runtime_changed=None, runtime_warning="runtime inventory pending")
 
         decision.update(
             gpu_name=gpu_name,
