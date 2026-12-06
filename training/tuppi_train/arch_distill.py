@@ -225,6 +225,10 @@ class Distiller:
             logits = self.student(x)
         return targets[rows].to(self.dev), _log_policy(logits, legal)
 
+    def _loss(self, data, rows, amp):
+        """Summed per-row training loss of one sub-batch (subclasses may add terms)."""
+        return kl(*self._policies(data, rows, amp)).sum()
+
     def _step(self, data, rows):
         if self.manifest["version"] >= 2:
             cfg = self.cfg
@@ -239,7 +243,7 @@ class Distiller:
         mean = torch.zeros((), device=self.dev)
         for i in range(0, len(rows), self.batch):
             sub = rows[i:i + self.batch]
-            loss = kl(*self._policies(data, sub, self.amp)).sum() / len(rows)
+            loss = self._loss(data, sub, self.amp) / len(rows)
             self.scaler.scale(loss).backward()
             mean += loss.detach()
         value = float(mean)

@@ -1239,26 +1239,10 @@ def verify_a0_reproduces_qnet(
 
 
 @torch.no_grad()
-def measure_actor(actor_path: Path, dev: torch.device, *, games: int = 32, cpu_iters: int = 8) -> dict:
-    """Non-gating measurements: 4- and 24-view consistency and CPU inference cost."""
-    net = arch.load(actor_path, dev).eval()
-    params = int(sum(p.numel() for p in net.parameters()))
+def view_agreement(net, feat_np: np.ndarray, mask_np: np.ndarray, dev: torch.device) -> dict:
+    """Greedy-action agreement of `net` across the 4 exact suit views (all rows) and the 24 suit
+    arrangements (card-play rows) on packed feature/mask rows (the measurement of `measure_actor`)."""
     dim = native.feature_dim(net.encoder)
-    table = Equity.load(EQUITY).table
-    native.set_offer_model(None)
-    env = native.Env(games, MEASURE_SEED, table, single_deal=True, encoder=net.encoder)
-    env.set_sooli(play_heur=True)
-    d = lockstep.rollouts(env, lockstep.TorchGreedy(net, dev, net.encoder),
-                          games, 3, C.c_uint64(MEASURE_SEED), net.encoder)
-    legal_np = lockstep.unpack_mask(d["mask"])
-    choice = legal_np.sum(axis=1) > 1
-    feat_np = d["feat"][choice]
-    mask_np = d["mask"][choice]
-
-    # Cap rows so measurement stays fast even for Cardformer under 24 views.
-    max_rows = 1024 if games > 8 else 64
-    feat_np, mask_np = feat_np[:max_rows], mask_np[:max_rows]
-
     sym4 = symmetry.Symmetric(net, views=symmetry.EXACT).to(dev).eval()
     sym24 = symmetry.Symmetric(net, views=symmetry.EXACT, play_views=range(24)).to(dev).eval()
 
@@ -1295,6 +1279,39 @@ def measure_actor(actor_path: Path, dev: torch.device, *, games: int = 32, cpu_i
             play24_all += int((g24 == g24[0:1]).all(dim=0).sum())
             play24_agree += float((g24 == g24[0:1]).float().mean(dim=0).sum())
 
+    return dict(
+        view4_rows=exact4_rows,
+        view4_all_agree=exact4_all / exact4_rows if exact4_rows else None,
+        view4_mean_agree_with_id=exact4_agree / exact4_rows if exact4_rows else None,
+        view24_play_rows=play24_rows,
+        view24_all_agree=play24_all / play24_rows if play24_rows else None,
+        view24_mean_agree_with_id=play24_agree / play24_rows if play24_rows else None,
+    )
+
+
+@torch.no_grad()
+def measure_actor(actor_path: Path, dev: torch.device, *, games: int = 32, cpu_iters: int = 8) -> dict:
+    """Non-gating measurements: 4- and 24-view consistency and CPU inference cost."""
+    net = arch.load(actor_path, dev).eval()
+    params = int(sum(p.numel() for p in net.parameters()))
+    dim = native.feature_dim(net.encoder)
+    table = Equity.load(EQUITY).table
+    native.set_offer_model(None)
+    env = native.Env(games, MEASURE_SEED, table, single_deal=True, encoder=net.encoder)
+    env.set_sooli(play_heur=True)
+    d = lockstep.rollouts(env, lockstep.TorchGreedy(net, dev, net.encoder),
+                          games, 3, C.c_uint64(MEASURE_SEED), net.encoder)
+    legal_np = lockstep.unpack_mask(d["mask"])
+    choice = legal_np.sum(axis=1) > 1
+    feat_np = d["feat"][choice]
+    mask_np = d["mask"][choice]
+
+    # Cap rows so measurement stays fast even for Cardformer under 24 views.
+    max_rows = 1024 if games > 8 else 64
+    feat_np, mask_np = feat_np[:max_rows], mask_np[:max_rows]
+
+    agreement = view_agreement(net, feat_np, mask_np, dev)
+
     # CPU inference timing (single-decision and batch-64 latency).
     cpu_net = arch.load(actor_path, torch.device("cpu")).eval()
     x1 = torch.randint(0, 2, (1, dim), generator=torch.Generator().manual_seed(1))
@@ -1315,12 +1332,7 @@ def measure_actor(actor_path: Path, dev: torch.device, *, games: int = 32, cpu_i
         actor_sha256=sha256(actor_path),
         config=net.config,
         parameters=params,
-        view4_rows=exact4_rows,
-        view4_all_agree=exact4_all / exact4_rows if exact4_rows else None,
-        view4_mean_agree_with_id=exact4_agree / exact4_rows if exact4_rows else None,
-        view24_play_rows=play24_rows,
-        view24_all_agree=play24_all / play24_rows if play24_rows else None,
-        view24_mean_agree_with_id=play24_agree / play24_rows if play24_rows else None,
+        **agreement,
         cpu_ms_batch1=round(ms_batch1, 4),
         cpu_ms_batch64=round(ms_batch64, 4),
         cpu_ms_per_row_batch64=round(ms_batch64 / 64.0, 4),
@@ -2007,7 +2019,7 @@ class ArchBundle:
     def _check_distill_runtime_against_existing(self, arm: str, runtime_fp: dict) -> None:
         """Compare a new/resumed distillation arm's runtime fingerprint with all completed or started
         distillation arms BEFORE collecting its first chunk (Case 3, Finding G)."""
-        for other in ARM_NAMES:
+        for other in self.arms:
             if other == arm:
                 continue
             other_res = read_json(self.root / f"distill_{other}/result.json")
@@ -2036,7 +2048,7 @@ class ArchBundle:
         digests: dict[str, str] = {}
         target_digests: dict[str, str] = {}
         runtimes: dict[str, list[dict]] = {}
-        for arm in ARM_NAMES:
+        for arm in self.arms:
             d = read_json(self.root / f"distill_{arm}/result.json")
             if d and d.get("complete") and d.get("teacher_dataset_sha256"):
                 digests[arm] = d["teacher_dataset_sha256"]
@@ -2316,6 +2328,10 @@ class ArchBundle:
             save_minutes=self.save_minutes,
         )
 
+    def _make_distiller(self, arm: str, cfg: arch_distill.Config, distill_dir: Path) -> _BundledDistiller:
+        """The distiller for one arm (a hook for bundles that reuse this runner)."""
+        return _BundledDistiller(cfg, distill_dir, self.dev, allow_runtime_change=self.allow_runtime_change)
+
     def distill(
         self,
         arm: str,
@@ -2324,7 +2340,7 @@ class ArchBundle:
         max_steps: float = math.inf,
         parity_until: float | _Deadline | None = None,
     ) -> dict:
-        if arm not in ARM_NAMES:
+        if arm not in self.arms:
             raise ValueError(f"unknown arm {arm!r}")
         self._ensure_experiment_manifest()
         runtime_fp = configure_runtime(self.dev, tf32=True)
@@ -2375,9 +2391,7 @@ class ArchBundle:
         cfg = self._distill_config(self.p4_best, self.arms[arm], DISTILL_SEED)
         distill_dir = out / "fit"
         t_wall = time.perf_counter()
-        distiller = _BundledDistiller(
-            cfg, distill_dir, self.dev, allow_runtime_change=self.allow_runtime_change
-        )
+        distiller = self._make_distiller(arm, cfg, distill_dir)
         try:
             fit_report = distiller.run(until=deadline, max_steps=max_steps)
         finally:
