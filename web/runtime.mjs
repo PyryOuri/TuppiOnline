@@ -38,28 +38,33 @@ const heidiSearch = bot => heidiSearchBots.includes(bot);
 // records of roles 0 and 2, run at 64 worlds and PIB4, and use the worker lanes.
 // Nelli 1.7 (nelli17) is Nelli 1.6 (mode 8) with the large network P4 (the "p4" role-2
 // record, vrpo4sym_p4) instead of vrpo4sym_v1; everything else is Nelli 1.6's.
-export const lookaheadBots = ['heidi15', 'heidi16', 'nelli16', 'nelli17'];
+// Nelli 1.8 (nelli18) is Nelli 1.7 plus root-only Sym2: after tb_configure_bot(8) the runtime
+// calls tb_configure_sym(2), so P4's logits are averaged over {identity, swap both colour pairs}
+// for the greedy bid or card and the look-ahead's root ranking; same networks, cursors and saves.
+export const lookaheadBots = ['heidi15', 'heidi16', 'nelli16', 'nelli17', 'nelli18'];
 const lookahead = bot => lookaheadBots.includes(bot);
 const inferenceBot = bot => heidiSearch(bot) || lookahead(bot);
 // The lite bots' saves carry their network cursors (seven context words).
-export const liteNetBots = ['heidi05', 'nelli11', 'nelli15', 'nelli16', 'nelli17'];
-// Nelli 1.6's and 1.7's saves also carry the look-ahead cursor (nine context words).
-const contextWords = bot => ['nelli16', 'nelli17'].includes(bot) ? 9 : liteNetBots.includes(bot) ? 7 : 3;
+export const liteNetBots = ['heidi05', 'nelli11', 'nelli15', 'nelli16', 'nelli17', 'nelli18'];
+// Nelli 1.6's, 1.7's and 1.8's saves also carry the look-ahead cursor (nine context words).
+const contextWords = bot => ['nelli16', 'nelli17', 'nelli18'].includes(bot) ? 9 : liteNetBots.includes(bot) ? 7 : 3;
+// Mode 8's root-only suit averaging (tb_configure_sym): Nelli 1.8 only.
+export const runtimeBotSym = {nelli18: 2};
 // Controller mode (tb_configure_bot) and the model roles each bot loads: 0 rollouts,
 // 1 VRPO3 (anchor and likelihood of the older bots, likelihood of Heidi 1.2), 2 the new
 // network. Legacy keeps tb_configure's mode 0.
 export const runtimeBotModes = {legacy: 0, heidi05: 1, heidi10: 2, heidi11: 2, nelli11: 3, heidi12: 4, dan11: 0,
-  nelli15: 3, heidi15: 5, heidi16: 7, nelli16: 8, nelli17: 8};
+  nelli15: 3, heidi15: 5, heidi16: 7, nelli16: 8, nelli17: 8, nelli18: 8};
 const modeRoles = {3: [0, 2], 4: [0, 1, 2], 5: [0, 2], 7: [0, 2], 8: [0, 2]};
 export const runtimeBotRoles = bot => bot === 'dan11' ? [0, 1, 2] : modeRoles[runtimeBotModes[bot]] ?? [0, 1];
 // The native controller has one table of networks per runtime and does not know
 // which file is in which role, so every bot names the record of each role it reads:
 // models.json's records without a "set" are the VRPO1/VRPO3/VRPO4 networks of the
 // older bots, those with "set": "sym" the networks of Heidi 1.5/1.6 and Nelli 1.6 (roles
-// 0 and 2) and Nelli 1.5 (role 2), and "set": "p4" Nelli 1.7's role 2 (P4; its role 0 is the
-// "sym" small network). A runtime is created for one bot and never changes it.
+// 0 and 2) and Nelli 1.5 (role 2), and "set": "p4" Nelli 1.7's and 1.8's role 2 (P4; their role 0
+// is the "sym" small network). A runtime is created for one bot and never changes it.
 const botSets = {heidi15: {0: 'sym', 2: 'sym'}, nelli15: {2: 'sym'}, heidi16: {0: 'sym', 2: 'sym'}, nelli16: {0: 'sym', 2: 'sym'},
-  nelli17: {0: 'sym', 2: 'p4'}};
+  nelli17: {0: 'sym', 2: 'p4'}, nelli18: {0: 'sym', 2: 'p4'}};
 export const runtimeBotRecords = (manifest, bot) => runtimeBotRoles(bot).map(role =>
   manifest.models.filter(record => record.role === role && (record.set ?? null) === (botSets[bot]?.[role] ?? null)));
 export const runtimeBotWorlds = bot => bot === 'dan11' || lookahead(bot) ? [64] : [128, 1024];
@@ -171,6 +176,8 @@ export class Runtime {
             module._tb_configure_inference(inference, runtime.lanes) !== 0))
           throw new Error('Tämä peliversio ei tue valittua bottia.');
         if (bids && (!module._tb_configure_bids || module._tb_configure_bids(bids) !== 0))
+          throw new Error('Tämä peliversio ei tue valittua bottia.');
+        if (runtimeBotSym[bot] && (!module._tb_configure_sym || module._tb_configure_sym(runtimeBotSym[bot]) !== 0))
           throw new Error('Tämä peliversio ei tue valittua bottia.');
       }
       if (bot === 'dan11') {

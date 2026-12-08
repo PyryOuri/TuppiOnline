@@ -24,7 +24,7 @@ assert {p.name for p in (root / 'ai/models/compact_sym').iterdir()} == {'models.
 # Nelli 1.7's (the browser's mode 8 on P4): compact_sym with only role 2 replaced.
 assert {p.name for p in (root / 'ai/models/compact_nelli17').iterdir()} == {'models.json', 'vrpo4sym_small_v1.f32', 'vrpo3_final.f32',
                                                                             'vrpo4sym_p4.f32', 'equity.f64'}
-assert {p.name for p in (root / 'ai/tuppi_ai').iterdir()} == {'__init__.py', 'native.py', 'bridge.py', 'lite.py', 'compact.py', 'dan.py'}
+assert {p.name for p in (root / 'ai/tuppi_ai').iterdir()} == {'__init__.py', 'native.py', 'bridge.py', 'lite.py', 'compact.py', 'dan.py', 'suitsym.py'}
 from tuppi_server.hosted import verify_bot_identity
 from tuppi_ai.bridge import action_id
 from tuppi_ai.lite import lite_agents

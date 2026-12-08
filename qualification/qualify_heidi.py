@@ -5,7 +5,8 @@ nelli15-reference.json, all Python LiteAgent C1H references, and hosted Nelli 1.
 HostedLiteAgent options "c1h_look": C1H plus the endgame look-ahead, showing fix off as in the server
 process) against nelli16-hosted-reference.json (nine cursor words; checkpoint lite.v3), and hosted
 Nelli 1.7 (nelli17: the same on the P4 network, HostedLiteAgent model "p4") against
-nelli17-hosted-reference.json."""
+nelli17-hosted-reference.json, and hosted Nelli 1.8 (nelli18: Nelli 1.7 with root-only Sym2,
+HostedLiteAgent options "c1h_look_sym2" on "p4") against nelli18-hosted-reference.json."""
 import hashlib
 import importlib.util
 import json
@@ -28,8 +29,9 @@ references = {'heidi05': (root / 'qualification/heidi-reference.json', 'v3'),
               'nelli11': (root / 'qualification/heidi12-reference.json', 'v4'),
               'nelli15': (root / 'qualification/nelli15-reference.json', 'sym'),
               'nelli16': (root / 'qualification/nelli16-hosted-reference.json', 'sym'),
-              'nelli17': (root / 'qualification/nelli17-hosted-reference.json', 'p4')}
-OPTIONS = {'nelli16': 'c1h_look', 'nelli17': 'c1h_look'}
+              'nelli17': (root / 'qualification/nelli17-hosted-reference.json', 'p4'),
+              'nelli18': (root / 'qualification/nelli18-hosted-reference.json', 'p4')}
+OPTIONS = {'nelli16': 'c1h_look', 'nelli17': 'c1h_look', 'nelli18': 'c1h_look_sym2'}
 cards_by_id = {card_to_index(card): card for card in FULL_DECK}
 def split(value): return [value & 0xffffffff, value >> 32]
 def cursors(agents):
@@ -69,7 +71,8 @@ report = {'passed': True, 'cases': {bot: 6 for bot in references}, 'decisions': 
     'continuation_exact': True, 'default_options': 'off', 'torch_imported': False,
     'reference_sha256': {bot: hashlib.sha256(path.read_bytes()).hexdigest() for bot, (path, _) in references.items()},
     'scope': 'Nelli 1.0 (formerly Heidi 0.5), Nelli 1.1 (VRPO4), Nelli 1.5 (vrpo4sym_v1), hosted Nelli 1.6 (C1H_LOOK, '
-             'showing fix off) and hosted Nelli 1.7 (C1H_LOOK on P4, fix off) fixed final-image parity and continuation, '
+             'showing fix off), hosted Nelli 1.7 (C1H_LOOK on P4, fix off) and hosted Nelli 1.8 (C1H_LOOK_SYM2 on P4, fix off) '
+             'fixed final-image parity and continuation, '
              'not human strength or Render capacity'}
 (root / 'qualification/heidi-result.json').write_text(json.dumps(report, indent=2) + '\n')
 print(json.dumps(report))

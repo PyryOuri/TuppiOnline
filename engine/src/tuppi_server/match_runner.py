@@ -117,11 +117,16 @@ NELLI16_PROFILE_KEY = "tuppi_ai_nelli16_sym64_v1"
 #: MODEL_P4; the browser's controller mode 8 on models/compact_nelli17). In the server
 #: process with the showing fix off, like Nelli 1.6 (owner, 1 December 2026).
 NELLI17_PROFILE_KEY = "tuppi_ai_nelli17_p4sym64_v1"
+#: Nelli 1.8 (owner's go, 8 December 2026; working name): Nelli 1.7 plus root-only Sym2
+#: (tuppi_ai.lite.C1H_LOOK_SYM2 on MODEL_P4; the browser's controller mode 8 on
+#: models/compact_nelli17 with tb_configure_sym(2)). In the server process with the showing
+#: fix off, like Nelli 1.6 and 1.7.
+NELLI18_PROFILE_KEY = "tuppi_ai_nelli18_p4sym2_v1"
 DAN11_PROFILE_KEY = "tuppi_ai_dan11_v1"
 #: The hosted lite C1H profiles and the hosted search profiles. A room record
 #: of each family keeps its own schema version (rooms.py, persistence.py).
 HEIDI_LITE_PROFILE_KEYS = frozenset({HEIDI_LITE_PROFILE_KEY, NELLI11_PROFILE_KEY, NELLI15_PROFILE_KEY,
-                                     NELLI16_PROFILE_KEY, NELLI17_PROFILE_KEY})
+                                     NELLI16_PROFILE_KEY, NELLI17_PROFILE_KEY, NELLI18_PROFILE_KEY})
 HEIDI_SEARCH_PROFILE_KEYS = frozenset({HEIDI_SEARCH_PROFILE_KEY, HEIDI12_PROFILE_KEY, HEIDI15_PROFILE_KEY,
                                        HEIDI16_PROFILE_KEY})
 #: Compact controller mode of each hosted search profile.
@@ -139,6 +144,7 @@ BOT_DISPLAY_NAMES = {
     HEIDI15_PROFILE_KEY: "Heidi 1.5",
     NELLI16_PROFILE_KEY: "Nelli 1.6",
     NELLI17_PROFILE_KEY: "Nelli 1.7",
+    NELLI18_PROFILE_KEY: "Nelli 1.8",
     HEIDI16_PROFILE_KEY: "Heidi 1.6",
     DAN11_PROFILE_KEY: "Dan 1.1",
 }
@@ -223,6 +229,12 @@ def _construct_ai_agents(
             return hosted_agents(seats, options="c1h_look", model="p4")
         from tuppi_ai.lite import C1H_LOOK, MODEL_P4, LiteAgent
         return {seat: LiteAgent(seat, options=C1H_LOOK, model=MODEL_P4) for seat in seats}
+    if profile_key == NELLI18_PROFILE_KEY:
+        if os.environ.get("TUPPI_HOSTED_BOT") == "1":
+            from .hosted_bot import hosted_agents
+            return hosted_agents(seats, options="c1h_look_sym2", model="p4")
+        from tuppi_ai.lite import C1H_LOOK_SYM2, MODEL_P4, LiteAgent
+        return {seat: LiteAgent(seat, options=C1H_LOOK_SYM2, model=MODEL_P4) for seat in seats}
     if profile_key in HEIDI_SEARCH_PROFILE_KEYS:
         if os.environ.get("TUPPI_HOSTED_BOT") != "1":
             raise ValueError(f"{BOT_DISPLAY_NAMES[profile_key]} online requires the hosted compact worker")

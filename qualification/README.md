@@ -18,3 +18,5 @@
 - `compact-reference-nelli16.json`: Nelli 1.6 (compact controller mode 8, models/compact_sym, nine context words) roots from the browser WASM, checked by `qualify_compact.py --mode 8` in the final image.
 - `compact-reference-nelli17.json`: Nelli 1.7 (compact controller mode 8 on models/compact_nelli17, P4 as role 2, nine context words) roots from the browser WASM, checked by `qualify_compact.py --mode 8` in the final image.
 - `nelli17-hosted-reference.json`: hosted Nelli 1.7 (HostedLiteAgent c1h_look on P4, showing fix off), six deals, checked by `qualify_heidi.py` in the final image.
+- `compact-reference-nelli18.json`: Nelli 1.8 (compact controller mode 8 with Sym2 on models/compact_nelli17, nine context words) roots from the browser WASM, checked by `qualify_compact.py --mode 8` in the final image.
+- `nelli18-hosted-reference.json`: hosted Nelli 1.8 (HostedLiteAgent c1h_look_sym2 on P4, showing fix off), six deals, checked by `qualify_heidi.py` in the final image.

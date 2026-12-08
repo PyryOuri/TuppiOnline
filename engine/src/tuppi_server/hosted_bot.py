@@ -46,6 +46,10 @@ look-ahead cursor (docs/HEIDI16_SERVER.md).
 2026): Nelli 1.6 with the large network P4 (tuppi_ai.lite.MODEL_P4) instead of vrpo4sym_v1,
 the same look-ahead, cursors and lite.v3 checkpoint; the room's profile key names the network
 (docs/NELLI17_SERVER.md).
+
+``HostedLiteAgent(seat, options="c1h_look_sym2", model="p4")`` is Nelli 1.8 (owner's go, 8 December
+2026; working name): Nelli 1.7 plus root-only Sym2 (tuppi_ai.lite.C1H_LOOK_SYM2 on MODEL_P4), the same
+network, cursors and lite.v3 checkpoint, whose "options" field names c1h_look_sym2 (docs/NELLI18_SERVER.md).
 """
 from __future__ import annotations
 
@@ -67,10 +71,12 @@ LEVELS = ("lite", "full")
 LITE_OPTIONS = ("off", "c1", "c1h", "d1")
 #: Options a room's profile may choose besides LITE_OPTIONS (not a server-wide
 #: setting): "c1h_look" is Nelli 1.6 (tuppi_ai.lite.C1H_LOOK, model "sym") and Nelli 1.7
-#: (model "p4").
-ROOM_LITE_OPTIONS = LITE_OPTIONS + ("c1h_look",)
+#: (model "p4"); "c1h_look_sym2" is Nelli 1.8 (tuppi_ai.lite.C1H_LOOK_SYM2, model "p4" only).
+ROOM_LITE_OPTIONS = LITE_OPTIONS + ("c1h_look", "c1h_look_sym2")
+#: The look-ahead options (checkpoint lite.v3).
+LOOK_OPTIONS = ("c1h_look", "c1h_look_sym2")
 #: Lite networks: "v3" is tuppi_ai.lite.MODEL (VRPO3), "v4" tuppi_ai.lite.MODEL_V4, "sym"
-#: tuppi_ai.lite.MODEL_SYM (vrpo4sym_v1), "p4" tuppi_ai.lite.MODEL_P4 (Nelli 1.7 only).
+#: tuppi_ai.lite.MODEL_SYM (vrpo4sym_v1), "p4" tuppi_ai.lite.MODEL_P4 (Nelli 1.7 and 1.8 only).
 LITE_MODELS = ("v3", "v4", "sym", "p4")
 #: The networks of the look-ahead options "c1h_look": Nelli 1.6 and Nelli 1.7.
 LOOK_MODELS = ("sym", "p4")
@@ -385,7 +391,8 @@ def hosted_agents(seats, *, options: str | None = None, model: str = "v3") -> di
     if options is not None:
         if (level() != "lite" or options not in ROOM_LITE_OPTIONS or model not in LITE_MODELS
                 or (options == "c1h_look" and model not in LOOK_MODELS)
-                or (model == "p4" and options != "c1h_look")):
+                or (options == "c1h_look_sym2" and model != "p4")
+                or (model == "p4" and options not in LOOK_OPTIONS)):
             raise ValueError("unsupported hosted bot option")
         return {seat: HostedLiteAgent(seat, options=options, model=model) for seat in seats}
     if model != "v3":
@@ -591,24 +598,28 @@ class HostedLiteAgent:
     suit-symmetric network (tuppi_ai.lite.MODEL_SYM, Nelli 1.5). Checkpoints do
     not name the network (the room's profile key does), so all restore alike.
     ``options="c1h_look"`` is Nelli 1.6 (tuppi_ai.lite.C1H_LOOK, model "sym") or
-    Nelli 1.7 (model "p4", tuppi_ai.lite.MODEL_P4; "p4" serves only these options):
-    its checkpoint is lite.v3, lite.v2's fields plus the look-ahead cursor, and only
-    a lite.v3 record of those options restores it (nor does lite.v3 restore any other
+    Nelli 1.7 (model "p4", tuppi_ai.lite.MODEL_P4; "p4" serves only the look-ahead options);
+    ``options="c1h_look_sym2"`` (model "p4" only) is Nelli 1.8 (tuppi_ai.lite.C1H_LOOK_SYM2).
+    Their checkpoint is lite.v3, lite.v2's fields plus the look-ahead cursor, and only
+    a lite.v3 record of the same options restores it (nor does lite.v3 restore any other
     lite bot)."""
     handles_sooli = True
 
     def __init__(self, seat: int, *, options: str | None = None, model: str = "v3") -> None:
-        from tuppi_ai.lite import C1, C1H, C1H_LOOK, D1, LiteAgent
+        from tuppi_ai.lite import C1, C1H, C1H_LOOK, C1H_LOOK_SYM2, D1, LiteAgent
         if model not in LITE_MODELS:
             raise ValueError("unsupported hosted lite model")
         if options == "c1h_look" and model not in LOOK_MODELS:
             raise ValueError("Nelli 1.6's look-ahead needs the sym network (Nelli 1.7: p4)")
-        if model == "p4" and options != "c1h_look":
-            raise ValueError("the p4 network is Nelli 1.7's (options c1h_look) only")
+        if options == "c1h_look_sym2" and model != "p4":
+            raise ValueError("Nelli 1.8 (c1h_look_sym2) needs the p4 network")
+        if model == "p4" and options not in LOOK_OPTIONS:
+            raise ValueError("the p4 network is Nelli 1.7's and 1.8's (options c1h_look, c1h_look_sym2) only")
         self.seat = seat
         self.model = model
         self.options = lite_options() if options is None else options
-        chosen = {"off": None, "c1": C1, "c1h": C1H, "d1": D1, "c1h_look": C1H_LOOK}[self.options]
+        chosen = {"off": None, "c1": C1, "c1h": C1H, "d1": D1, "c1h_look": C1H_LOOK,
+                  "c1h_look_sym2": C1H_LOOK_SYM2}[self.options]
         if model == "v3":
             self._agent = LiteAgent(seat, options=chosen)
         elif model == "v4":
@@ -646,7 +657,7 @@ class HostedLiteAgent:
     def checkpoint(self):
         if self.options == "off":
             return {"schema": "tuppi.hosted.controller.lite.v1", "rng": self.rng_state}
-        if self.options == "c1h_look":
+        if self.options in LOOK_OPTIONS:
             return {"schema": "tuppi.hosted.controller.lite.v3", "options": self.options, "rng": self.rng_state,
                     "gate_rng": self._agent.gate_rng.value, "belief_rng": self._agent.belief_rng.value,
                     "look_rng": self._agent.look_rng.value}
@@ -659,13 +670,13 @@ class HostedLiteAgent:
         v1 = type(record) is dict and record.get("schema") == "tuppi.hosted.controller.lite.v1"
         v2 = type(record) is dict and record.get("schema") == "tuppi.hosted.controller.lite.v2"
         v3 = type(record) is dict and record.get("schema") == "tuppi.hosted.controller.lite.v3"
-        look = self.options == "c1h_look"
+        look = self.options in LOOK_OPTIONS
         if not ((v1 and not look and set(record) == {"schema", "rng"} and cursor(record["rng"]))
                 or (v2 and not look and set(record) == {"schema", "options", "rng", "gate_rng", "belief_rng"}
                     and record["options"] in LITE_OPTIONS and all(cursor(record[k]) for k in ("rng", "gate_rng",
                                                                                                 "belief_rng")))
                 or (v3 and look and set(record) == {"schema", "options", "rng", "gate_rng", "belief_rng", "look_rng"}
-                    and record["options"] == "c1h_look"
+                    and record["options"] == self.options
                     and all(cursor(record[k]) for k in ("rng", "gate_rng", "belief_rng", "look_rng")))):
             raise ValueError("invalid hosted controller checkpoint")
         self.rng_state = record["rng"]

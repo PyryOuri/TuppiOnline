@@ -1,20 +1,20 @@
 {
   "schema": "tuppi.hosted.source.v1",
   "commits": {
-    "browser": "6236983281a8b4c720e2dd7f794cd711f1c97155",
-    "engine": "268cfcaf03423d55e87dc2d9910cbff49e86a716",
-    "ai": "515dc40fdbf57cc31f4a198ba064d9c0bf21dd3f"
+    "browser": "3f4f81cec3e505daebb6940f82b3ec17b13d3100",
+    "engine": "325295735a8141c1442ba6db6da19e79ae1754a2",
+    "ai": "d579d76ccba6f487818202277c84e2c7f0269503"
   },
   "files": [
     {
       "path": "Dockerfile",
-      "bytes": 6540,
-      "sha256": "00af70d0a2aa8ef03a5acb5272beb3dd4fad4ffee6837a40ba3c8959115db46a"
+      "bytes": 7026,
+      "sha256": "d67c6e944ff126faed87fa349d4c9ce434fd5439de9060d153be615fae0d1a49"
     },
     {
       "path": "HOSTED_HEIDI.md",
-      "bytes": 12997,
-      "sha256": "ff8fb674366dc457df2c87e1f9d66170c086ee72b99822db8ac5d7b7993f842f"
+      "bytes": 14221,
+      "sha256": "e9f5881c7f2c0c98938f47eaf37e8bd8d6d2078ec75e7f12298c2ee220256edb"
     },
     {
       "path": "ai/models/compact/equity.f64",
@@ -153,8 +153,8 @@
     },
     {
       "path": "ai/native/tuppi_browser.c",
-      "bytes": 41909,
-      "sha256": "526900b0121fa476a0b69d1555956d4d50c8da78d61af4681a1a134268a0fa8f"
+      "bytes": 47072,
+      "sha256": "2aa239e754ec15692d3bb754ce6f67ded4b9e140db937373532ccaebdad8c953"
     },
     {
       "path": "ai/native/tuppi_core.c",
@@ -293,8 +293,8 @@
     },
     {
       "path": "ai/tuppi_ai/compact.py",
-      "bytes": 12492,
-      "sha256": "573616a9236aca7ddf10a3521daa450ac00d35b759544ade83a9893250e96fbc"
+      "bytes": 13467,
+      "sha256": "b5a65ba0b922e8545375b4ca4d1cf64ab5376c71238e574c429940a3b0b933e3"
     },
     {
       "path": "ai/tuppi_ai/dan.py",
@@ -348,8 +348,8 @@
     },
     {
       "path": "ai/tuppi_ai/lite.py",
-      "bytes": 13603,
-      "sha256": "1be9440fe31ea6155a0c1b9f440c1f3695158d7e90d774c2710c8c97b6de6374"
+      "bytes": 17721,
+      "sha256": "c510f671274ef6de702f0d6fab1ca2ea80a9dae48b7f412bbfcbfd69143b1efa"
     },
     {
       "path": "ai/tuppi_ai/match_eval.py",
@@ -407,6 +407,11 @@
       "sha256": "edae2a0d734a99d737bfe497d1daa77075b6931c858cff7c7661fce632f72315"
     },
     {
+      "path": "ai/tuppi_ai/suitsym.py",
+      "bytes": 5498,
+      "sha256": "f040747dab5c1ec6ca9ae78d261c6c152105b521e1cf528c638b2d9014c23d1e"
+    },
+    {
       "path": "ai/tuppi_ai/train.py",
       "bytes": 7516,
       "sha256": "3e43726481d169a1eccc3bb7f705873fcbd0b1293428f22aa91a0caae74392d9"
@@ -428,8 +433,8 @@
     },
     {
       "path": "browser-source/README.md",
-      "bytes": 2768,
-      "sha256": "b37945a12c0f8f5215c44d98506876e3d7dbf1c2f0e6cd46808e0931f09203bc"
+      "bytes": 3254,
+      "sha256": "ddc56f74638e07139cfd8221440d571ff40033f28bfc5409082d387b98ddade5"
     },
     {
       "path": "browser-source/TuppiAI-dan11-product-20261026/native/showing_constraints.h",
@@ -847,6 +852,96 @@
       "sha256": "4952fd710386198206b0323acfa55b9f1a8da59c018f3ab3c4a8cddd7c360881"
     },
     {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/showing_constraints.h",
+      "bytes": 3081,
+      "sha256": "f641aa73bfe8373c8b88329f842d268a12d64b87791a9c501c1f0a911975afea"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_browser.c",
+      "bytes": 47072,
+      "sha256": "2aa239e754ec15692d3bb754ce6f67ded4b9e140db937373532ccaebdad8c953"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_core.c",
+      "bytes": 16409,
+      "sha256": "2c3f0a539f6569d0927aea0d08fc8911304a88108e84667826b5c8a0c810ecbf"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_core.h",
+      "bytes": 5938,
+      "sha256": "fc301b9484d6bc1e6af5dacd4937542ff429eab51ca3cbfe6380220f8571033b"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_dan.c",
+      "bytes": 8697,
+      "sha256": "8442de9c85eac8d3fa1d4d8bc285df1a06e79d430d4539011c908278aac9f296"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_dan.h",
+      "bytes": 2030,
+      "sha256": "cab691b49d49715c36d513d44ce6ab49a33d9b1b6f0e9f3d8553aa596fc7dda3"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_dd.c",
+      "bytes": 8825,
+      "sha256": "3ea6ec6e8dd9faab1de4f69738ebeb20d2c244e4920fa6b10a2bfc148b6a38c1"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_dd_wr.c",
+      "bytes": 17961,
+      "sha256": "beb856dee34a5e0da0484060035b6d53b438df3db7c68bca39a525a4e7b4249c"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_env.c",
+      "bytes": 78814,
+      "sha256": "8952fbcdfdb9f9ab02866e1391de0cb662519c64cdf3ed2fe6431caff6c521f9"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_lite_net.c",
+      "bytes": 12269,
+      "sha256": "87c9557eec98457db23218f71801098ca99722c19372f8ffc7d6b4c4b3fb9ca6"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_matrix.h",
+      "bytes": 6345,
+      "sha256": "b43a4012dbe18c575f70c019b2352014b5a105358882aaf4bcd6c94fda822969"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_mlp.c",
+      "bytes": 10430,
+      "sha256": "5bb6b4bb0484a0c787a973884e03b05d88ba3d7d216c8a7a716c86dc002d953c"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_mlp.h",
+      "bytes": 689,
+      "sha256": "89f7b352ba52edfedc289f9e47dc134957907568c481500412714e368f92f372"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_parallel.c",
+      "bytes": 4510,
+      "sha256": "4b617ed288ef0858d48849fd7eec2e97d6a22a6ceb2248291e1c16e8fbab5faf"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_parallel.h",
+      "bytes": 1824,
+      "sha256": "b5ba0046c642d3cc9004ad53d3fe0f7efb6a276e5f6918529dd06071bb86804b"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_search.c",
+      "bytes": 29067,
+      "sha256": "2aa5ca9dde01a861723791e520c3d7db693ca3fec271300b9c0a048e0329cfb5"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_sooli.c",
+      "bytes": 9649,
+      "sha256": "d88c6c7332216618d110120b92b3be6a699fcbe3dc6cf29928bc0bb340b2b38b"
+    },
+    {
+      "path": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_sooli_policy.c",
+      "bytes": 15267,
+      "sha256": "4952fd710386198206b0323acfa55b9f1a8da59c018f3ab3c4a8cddd7c360881"
+    },
+    {
       "path": "browser-source/TuppiAI-symsearch-20261128/native/showing_constraints.h",
       "bytes": 3081,
       "sha256": "f641aa73bfe8373c8b88329f842d268a12d64b87791a9c501c1f0a911975afea"
@@ -978,6 +1073,11 @@
     },
     {
       "path": "browser-source/TuppiBrowser-heidi20-20261128/tools/thread_runtime.js",
+      "bytes": 297,
+      "sha256": "ba365647c3022169c67b9bd7cece325ea564e5e2808788ec6a7ce79cc105d2b0"
+    },
+    {
+      "path": "browser-source/TuppiBrowser-nelli18-20261208/tools/thread_runtime.js",
       "bytes": 297,
       "sha256": "ba365647c3022169c67b9bd7cece325ea564e5e2808788ec6a7ce79cc105d2b0"
     },
@@ -1788,8 +1888,8 @@
     },
     {
       "path": "engine/schemas/network/http_api.schema.json",
-      "bytes": 27694,
-      "sha256": "a02b02c130f5bd43e0320ec36059e6b2684aa9fc56e1f123fb2609775147d634"
+      "bytes": 27982,
+      "sha256": "480e5180c226fbcb1b0667c12b06fcd198761e9b2aff9677ace156dc76539202"
     },
     {
       "path": "engine/schemas/network/post_match_analysis.schema.json",
@@ -2984,12 +3084,12 @@
     {
       "path": "engine/src/tuppi_server/hosted.py",
       "bytes": 49432,
-      "sha256": "7c5d220973bdef5c213c5ed4b8169b01ccb5edbb7f655b5d1646d8da0c919b00"
+      "sha256": "65d9aa36ea38294b08b630aa157f5875993714b8f25749142433aebe7be359de"
     },
     {
       "path": "engine/src/tuppi_server/hosted_bot.py",
-      "bytes": 30758,
-      "sha256": "fc39289253f15f0ef57e7a9d777ecd8c5992d9035da4074d961d2c25ac9b30b5"
+      "bytes": 31683,
+      "sha256": "7cc01e0302c13eee3065f48f5bf5d78d6c6a8c8c7ce41a3c4d6446aaa301fac7"
     },
     {
       "path": "engine/src/tuppi_server/hosted_site.py",
@@ -3008,8 +3108,8 @@
     },
     {
       "path": "engine/src/tuppi_server/match_runner.py",
-      "bytes": 65228,
-      "sha256": "d51f4ebb6883e9e76941871bf90925ff5fd4feee643a56da803cefceda7f21cc"
+      "bytes": 66023,
+      "sha256": "109d908d060e428382783742228ca310b97f58c20f99ffbea201e4d0cd86637b"
     },
     {
       "path": "engine/src/tuppi_server/persistence.py",
@@ -3038,13 +3138,13 @@
     },
     {
       "path": "engine/src/tuppi_server/results.py",
-      "bytes": 6312,
-      "sha256": "8b3762878b8608beecda4625df5a829648f747549d0c4b7b4b6d1972bfef6e7e"
+      "bytes": 6399,
+      "sha256": "17a7d14c2abd76b76db1c3aa8fe8608697c6a0614e3081261a28ecb724d3feb4"
     },
     {
       "path": "engine/src/tuppi_server/rooms.py",
-      "bytes": 63840,
-      "sha256": "1c3cd5a24b82ac802a90d07e26899eb34505ec7aef9feea1b93fd615e49e7997"
+      "bytes": 63897,
+      "sha256": "72053de40260c4dff3c33725c9d13797fd84db0de81a9c4487c2b4c53894727d"
     },
     {
       "path": "engine/src/tuppi_server/sooli_training_analysis.py",
@@ -3078,8 +3178,8 @@
     },
     {
       "path": "qualification/README.md",
-      "bytes": 2224,
-      "sha256": "6403504fdfb1c5874e84ad7c5278023218ba9910e2b322801c9251412bb040a6"
+      "bytes": 2613,
+      "sha256": "0a94099068a5783da7a8532c88b7f38cfed572d07d72fb5b9536f04a7b96758b"
     },
     {
       "path": "qualification/browser-speed.json",
@@ -3110,6 +3210,11 @@
       "path": "qualification/compact-reference-nelli17.json",
       "bytes": 115238,
       "sha256": "431743f54e533c2d4fc8903c8b1994eed6744413e8cfc5041b9f9c0c3181f85b"
+    },
+    {
+      "path": "qualification/compact-reference-nelli18.json",
+      "bytes": 127514,
+      "sha256": "7e8372127435bf0b1a1d12969928f84b07d083f935d11b843d9e945d0e15dc92"
     },
     {
       "path": "qualification/compact-reference.json",
@@ -3167,9 +3272,14 @@
       "sha256": "5cf31c33eacdc54d75cb23a8a108f30459cc7e3c7b8c3872f28ffda87260acd6"
     },
     {
+      "path": "qualification/nelli18-hosted-reference.json",
+      "bytes": 359034,
+      "sha256": "69ed6071b72356dc752ab250543a88f3f56df28a3f7936e180f33990b0ecf8f1"
+    },
+    {
       "path": "qualification/package_lite.py",
-      "bytes": 2582,
-      "sha256": "60475bb7bc43fd2a7e43d33ed0423f07c720d6f9a7d3a13f2ea96de00b4276ba"
+      "bytes": 2761,
+      "sha256": "460e4308ae46c150d199855ae78d9cdcd723771d754e35a5b0bba4d407f5bb51"
     },
     {
       "path": "qualification/qualify.py",
@@ -3178,8 +3288,8 @@
     },
     {
       "path": "qualification/qualify_compact.py",
-      "bytes": 8874,
-      "sha256": "14477d87279566318eb7a12ab1e74c1cd82b59ec1e8e711b85cc9f9608806e4a"
+      "bytes": 9194,
+      "sha256": "690946174c61fd0f874faed5d83dd0e8b27194d6bd28e087c5d70aed7ed1e6ce"
     },
     {
       "path": "qualification/qualify_dan.py",
@@ -3188,8 +3298,8 @@
     },
     {
       "path": "qualification/qualify_heidi.py",
-      "bytes": 4877,
-      "sha256": "d06d0d8913db811012b416f69d46d0c254bf5d9caa8992196caf3f5477f1b7af"
+      "bytes": 5207,
+      "sha256": "ac81a27fcbe0d6dfbf34a995ae1ee222d12a2c8bb0725c27580062efc5227c34"
     },
     {
       "path": "qualification/qualify_hosted_compact.py",
@@ -3198,8 +3308,8 @@
     },
     {
       "path": "qualification/qualify_lite.py",
-      "bytes": 6145,
-      "sha256": "e2a949da6f47b87cc29597e0bc065a40fa1432b8c3030d93c5e5b5430c85f37a"
+      "bytes": 6159,
+      "sha256": "09bf7a3e0f031d0d1319328afe6725f45cad116144b04426c7fdeaa03a1b7827"
     },
     {
       "path": "qualification/reference-w1024.json",
@@ -3233,8 +3343,8 @@
     },
     {
       "path": "web/app.mjs",
-      "bytes": 108840,
-      "sha256": "40ac0e6dda17bc6e35523c29283df5f7b83f2ebc830d1dd60082f77d310e9784"
+      "bytes": 109021,
+      "sha256": "9a0c440bdc424d07788c7c43d78bae2daaefe8d38aafbe1033f2f2baadd6f473"
     },
     {
       "path": "web/bootstrap.033f26379c9ec791.mjs",
@@ -3245,6 +3355,11 @@
       "path": "web/bootstrap.0cec78e00d316638.mjs",
       "bytes": 3214,
       "sha256": "0cec78e00d316638a9413c17773291d3bb67df72c589c4e211a9a0c449180242"
+    },
+    {
+      "path": "web/bootstrap.2a2b824f20f594c8.mjs",
+      "bytes": 3214,
+      "sha256": "2a2b824f20f594c857f2b86473c88b3f78394503f93ce7d5c8bf130544ddb8d8"
     },
     {
       "path": "web/bootstrap.5e07dd0004ccd4aa.mjs",
@@ -3332,6 +3447,11 @@
       "sha256": "319e55d7f0992cd395cb80fffdaf564fad42f169f198cd09e2498ac73f387b86"
     },
     {
+      "path": "web/client.5856bcfb531c0007.mjs",
+      "bytes": 214890,
+      "sha256": "5856bcfb531c0007c44d72d21ecca07395f46f6351d78b8aa5275111549cc1a9"
+    },
+    {
       "path": "web/client.5a5b1ad2719a6aff.mjs",
       "bytes": 213621,
       "sha256": "5a5b1ad2719a6aff46f65be26433d89e37fcd841d9ebb423e6fda60669ea246d"
@@ -3369,7 +3489,7 @@
     {
       "path": "web/current-release.json",
       "bytes": 690,
-      "sha256": "b9d25579bf5223a8de0b99693f79986e10eeca73025c9ad6d459900885e9e58c"
+      "sha256": "058803c9df11768f07001717bfe68a6faecb3badf87fa0f798b19b881a056bc3"
     },
     {
       "path": "web/deployment.json",
@@ -3420,6 +3540,11 @@
       "path": "web/engine.cc87cf7f8af415a5.mjs",
       "bytes": 39493,
       "sha256": "cc87cf7f8af415a588cd9d86ad9849d68c9aed3491fff0c71153dd08c992925f"
+    },
+    {
+      "path": "web/engine.d47723e90b5ae1de.mjs",
+      "bytes": 47721,
+      "sha256": "d47723e90b5ae1decd9afbdcf96e92757d84bbd3b5e2808bc6ca7c1df6010558"
     },
     {
       "path": "web/engine.d64785159d9cec4e.mjs",
@@ -3482,6 +3607,11 @@
       "sha256": "139386a35c22c61777d2d93a2bdadf29de2ccdefb5a06c41985b606798045fc9"
     },
     {
+      "path": "web/frontend.d6e99fe0a873b80e.json",
+      "bytes": 690,
+      "sha256": "058803c9df11768f07001717bfe68a6faecb3badf87fa0f798b19b881a056bc3"
+    },
+    {
       "path": "web/frontend.db5752d2fe2f09d7.json",
       "bytes": 690,
       "sha256": "720076f9856866dd24a892f0986e1c6585c8030ea0fdfc7fea1d4f2766b83417"
@@ -3494,7 +3624,7 @@
     {
       "path": "web/frontend.json",
       "bytes": 690,
-      "sha256": "b9d25579bf5223a8de0b99693f79986e10eeca73025c9ad6d459900885e9e58c"
+      "sha256": "058803c9df11768f07001717bfe68a6faecb3badf87fa0f798b19b881a056bc3"
     },
     {
       "path": "web/hand.mjs",
@@ -3523,8 +3653,8 @@
     },
     {
       "path": "web/index.html",
-      "bytes": 29472,
-      "sha256": "a353f8fcd14cdf2fc1c6b2229c9c00d97708fbb845543c04ef0d8afebb34e68f"
+      "bytes": 29604,
+      "sha256": "30e0e14af79daf4e122b0f489da57d73a86d54441a481c5b4f1f35c537d60687"
     },
     {
       "path": "web/launch.33988c7364d1fcf3.html",
@@ -3577,6 +3707,11 @@
       "sha256": "4b7fd918eed7d85a7d4ab5211b24a020b464ccf6e25b39d5721bfbd5f8460c8c"
     },
     {
+      "path": "web/launch.d6e99fe0a873b80e.html",
+      "bytes": 29638,
+      "sha256": "8ffbb1087b503af1591bb36f3553072ee3bf9c330e3b281b70f05552605b17e6"
+    },
+    {
       "path": "web/launch.db5752d2fe2f09d7.html",
       "bytes": 27775,
       "sha256": "53d7aa652524d2936ad0583b22d31b9d2db90b0c7a11ef25abf214acde2e32a7"
@@ -3603,8 +3738,8 @@
     },
     {
       "path": "web/offline-manifest.json",
-      "bytes": 42542,
-      "sha256": "02af88ef6b4b7d69439b298d335555c088151abd20dff75aa3c0414634465973"
+      "bytes": 46618,
+      "sha256": "1d9523a591a2e7db12ab0d0cb6f864ad298ff87ff8df652af99da97f4ea4118b"
     },
     {
       "path": "web/offline-shell.0f95d8770ed15261.txt",
@@ -3625,6 +3760,11 @@
       "path": "web/offline-shell.17b0003f2ca3d5ae.txt",
       "bytes": 28799,
       "sha256": "17b0003f2ca3d5aea7313e7d76b86e102683b5c092bdf44bf25edb6f7c82d2d8"
+    },
+    {
+      "path": "web/offline-shell.30e0e14af79daf4e.txt",
+      "bytes": 29604,
+      "sha256": "30e0e14af79daf4e122b0f489da57d73a86d54441a481c5b4f1f35c537d60687"
     },
     {
       "path": "web/offline-shell.31be59ad2ecca75d.txt",
@@ -3670,6 +3810,11 @@
       "path": "web/offline-shell.7316338cf3ae5495.txt",
       "bytes": 27339,
       "sha256": "7316338cf3ae5495f9e82d6a187f1d220f1761fcbe6214e39f66fc99c3c6f058"
+    },
+    {
+      "path": "web/offline-shell.8ffbb1087b503af1.txt",
+      "bytes": 29638,
+      "sha256": "8ffbb1087b503af1591bb36f3553072ee3bf9c330e3b281b70f05552605b17e6"
     },
     {
       "path": "web/offline-shell.918b563349a935cb.txt",
@@ -3743,8 +3888,8 @@
     },
     {
       "path": "web/presentation.mjs",
-      "bytes": 6901,
-      "sha256": "bac684ad7571003468923bc1d5b6b3b6095d4b685d374915e0677438a1804f8c"
+      "bytes": 6912,
+      "sha256": "2934afb779c7fb88d6abf9b3bf166595897699afc35ec3af8e3dd13af1f82f6d"
     },
     {
       "path": "web/privacy.css",
@@ -4005,6 +4150,71 @@
       "path": "web/runtime/72bd855dd1c52ffe5817ff07c5c3b5a5c7e34b6bda73fa7832730c7fb5d417a7/vrpo4_final.f32",
       "bytes": 25406064,
       "sha256": "d1789d37a19a0b3834b0299967675bcd828e4fbb58df8001cb0ec8f51504f5ff"
+    },
+    {
+      "path": "web/runtime/737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1/build.json",
+      "bytes": 13806,
+      "sha256": "b370960f49cfc6d9629d544c09a57ccdbc16d18c2434fd001db2f56e705bdd0b"
+    },
+    {
+      "path": "web/runtime/737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1/equity.f64",
+      "bytes": 400,
+      "sha256": "8e01246f723210a8e0364a63748de460b94b6e5a513e8e747dc91744f1bc3f0b"
+    },
+    {
+      "path": "web/runtime/737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1/models.json",
+      "bytes": 3582,
+      "sha256": "24965f46860510952457622ee77da29a918ac3630754bb6c71c5d157d4c8e5fd"
+    },
+    {
+      "path": "web/runtime/737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1/tuppi-thread.mjs",
+      "bytes": 24447,
+      "sha256": "97e04b8a7fc4400482522cfb0ee842e52a52e95031b7d35a33c981f97284f803"
+    },
+    {
+      "path": "web/runtime/737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1/tuppi-thread.wasm",
+      "bytes": 143669,
+      "sha256": "ee9b7d2014d848dce84d26a7bbc63fabbc3049b29fbddaa7c6097d111fe35a32"
+    },
+    {
+      "path": "web/runtime/737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1/tuppi.mjs",
+      "bytes": 10095,
+      "sha256": "291317258307e08f318484d2f5aa3f49bdb8d38ed7062ecb626d3047a643f175"
+    },
+    {
+      "path": "web/runtime/737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1/tuppi.wasm",
+      "bytes": 129666,
+      "sha256": "bf133a22e969f6d697f2e78617ef6db139da548cc559f70442b2ea5e2496d6c6"
+    },
+    {
+      "path": "web/runtime/737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1/vrpo1_actor_0504.f32",
+      "bytes": 3218032,
+      "sha256": "beb1f890947748a3df254dc200b9433547babc9fe40388fe76ba82e0f01abbda"
+    },
+    {
+      "path": "web/runtime/737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1/vrpo3_final.f32",
+      "bytes": 12743280,
+      "sha256": "0e4bba619908ad3fa92a75fb118470b436ffa571caaca5e8f6aab497be633b47"
+    },
+    {
+      "path": "web/runtime/737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1/vrpo4_final.f32",
+      "bytes": 25406064,
+      "sha256": "d1789d37a19a0b3834b0299967675bcd828e4fbb58df8001cb0ec8f51504f5ff"
+    },
+    {
+      "path": "web/runtime/737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1/vrpo4sym_p4.f32",
+      "bytes": 25406064,
+      "sha256": "13bea625016fdbfd0a655d9b4a67263819c55d72765f48224500a8c7fc4819fd"
+    },
+    {
+      "path": "web/runtime/737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1/vrpo4sym_small_v1.f32",
+      "bytes": 3218032,
+      "sha256": "7f22f73e6a9bd83739f66225663da9c7a74eb5dfbc39950a014e9b04673482e3"
+    },
+    {
+      "path": "web/runtime/737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1/vrpo4sym_v1.f32",
+      "bytes": 25406064,
+      "sha256": "06ad3f89cd998cf832ba0f5fae376188c8ea756984cfc4435c727c06d4f46392"
     },
     {
       "path": "web/runtime/90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291/build.json",
@@ -4268,13 +4478,13 @@
     },
     {
       "path": "web/runtime.mjs",
-      "bytes": 19619,
-      "sha256": "c7539bb0af2a4aafaac99c1f0275bc48e63af141ebc7078b94f9d7a193c9a586"
+      "bytes": 20310,
+      "sha256": "aa64bdaa83048b84addac41fe94b940d8b4150c64a21be7106704a20d13ad877"
     },
     {
       "path": "web/session.mjs",
-      "bytes": 12337,
-      "sha256": "022a228e23f3cc0a2114dbc8dbe072bebaced96464b0fdc8e434cd10adcedbbd"
+      "bytes": 12362,
+      "sha256": "05c3bb06a4cf79a6f7d0ec88af613ae0e0cea83dbcce1f037974c3dcee4a9929"
     },
     {
       "path": "web/storage.mjs",
@@ -4304,7 +4514,7 @@
     {
       "path": "web/sw.mjs",
       "bytes": 23300,
-      "sha256": "6425e515a9833b0120dd6c8a0bc038b588f5171212350e0a12db9345b9234af0"
+      "sha256": "b2f0da6b2866014361db57370c86d43d82fb1255af44ab2d52bb3be6fdfcd877"
     },
     {
       "path": "web/table.mjs",
@@ -4313,12 +4523,12 @@
     },
     {
       "path": "web/worker.mjs",
-      "bytes": 9543,
-      "sha256": "69eef741f53e07caec8a7bfeca31b77d8e6c6bf6585a731f1ba02496c1bf276c"
+      "bytes": 9584,
+      "sha256": "12a9944a8caebe297869c834a05f487616d9b82d38723d4b7c9c23c5b42b5e4b"
     }
   ],
-  "release": "d9e198dfd8543df94937739249593fc2124aacf386e1fe30c01606cdd54f11fc",
-  "linux_image_executed": true,
+  "release": "a21c2053e8848f230bb6bd835144a3b804534f2649007ea62703dd316cb625bf",
+  "linux_image_executed": false,
   "hosted_compact": {
     "profile": "tuppi_ai_heidi12_pib8_v1",
     "name": "Heidi 1.2",
@@ -4453,196 +4663,139 @@
     },
     "records": "audit_deliverables/tuppi_heidi16_release_20261130/memory"
   },
+  "hosted_nelli17": {
+    "profile": "tuppi_ai_nelli17_p4sym64_v1",
+    "name": "Nelli 1.7",
+    "bot": "HostedLiteAgent(options=\"c1h_look\", model=\"p4\") = tuppi_ai.lite.LiteAgent(C1H_LOOK, MODEL_P4), server process",
+    "networks": {
+      "policy": "vrpo4sym_p4.lite.npz",
+      "look_ahead": "vrpo4sym_small_v1.lite.npz"
+    },
+    "p4_sha256": {
+      "lite": "9e53aca2d009d2009f32fdd50d4b0347e03035eebcbc1f9761633f87d25ddc07",
+      "pt_source": "cd11fcaeed054b3abf2246dbe10118adaecea17383e9b09072a474d816671703",
+      "compact_f32": "13bea625016fdbfd0a655d9b4a67263819c55d72765f48224500a8c7fc4819fd"
+    },
+    "browser_model_directory": "ai/models/compact_nelli17",
+    "model_manifest_sha256": "126e66254d90ddb02507b8df7f611093dfdba06f1e702bbbaf1001828e2fb599",
+    "showing_fix": "off (as hosted Nelli 1.6); the browser mode 8 has it on",
+    "checkpoint_schema": "tuppi.hosted.controller.lite.v3",
+    "room_record": "tuppi.server.room_record.v6",
+    "causal_confirmation": "audit_deliverables/tuppi_nelli17_release_20261201/confirm/hosted-nelli17-stage2.json"
+  },
   "previous_linux_image": {
-    "image": "tuppi-online:heidi16-04",
-    "id": "sha256:c7da1e0f51495b345ec76726dd4a0892438564ea7470c5d0ea0cfd2bafd4dac3",
-    "bytes": 536427393,
+    "image": "tuppi-online:nelli17-02",
+    "id": "sha256:a07662a599e30ed3a61c9d3a065100523327b59ef681b793a7f86be752301c74",
+    "bytes": 687141269,
     "platform": "linux/amd64 (Rosetta, one-vCPU VM)",
-    "build_qualification": "Dockerfile in-image checks passed: qualify.py W128/W1024, qualify_lite (500 deals), qualify_heidi (Nelli 1.0/1.1/1.5), qualify_compact modes 2/4/5/7/8, qualify_dan",
+    "built_from_deploy_commit": "8800e208455896d12ea6233614ff758d32434e33",
+    "build_qualification": "Dockerfile in-image checks passed: qualify.py W128/W1024, qualify_lite (500 deals), qualify_heidi (Nelli 1.0/1.1/1.5, hosted Nelli 1.6 and 1.7, 338 decisions each), qualify_compact modes 2/4/5/7/8 and mode 8 on compact_nelli17 (25 roots, value error 0.0), qualify_dan",
     "at_0.5_cpu_512mib_no_swap": {
-      "direct7_max_decision_s": 2.49,
-      "direct8_max_decision_s": 0.48,
-      "worker7_max_decision_s": 2.5,
-      "worker4_after_mode7_max_decision_s": 41.33,
+      "direct7_max_decision_s": 2.21,
+      "direct8_max_decision_s": 0.47,
+      "direct8_nelli17_max_decision_s": 0.48,
+      "worker7_max_decision_s": 2.44,
+      "worker4_after_mode7_max_decision_s": 40.68,
       "cgroup_memory_peak_bytes": {
-        "direct7": 136749056,
-        "direct8": 139522048,
-        "worker7": 490991616,
-        "worker4": 536518656
+        "direct7": 136445952,
+        "direct8": 139755520,
+        "direct8p4": 154824704,
+        "worker7": 483176448,
+        "worker4": 536870912
       },
-      "nelli16_timing": {
-        "c1h_look": {
+      "nelli17_timing": {
+        "nelli17": {
           "decisions": 338,
-          "per_deal_s": 3.5973833240002286,
-          "p50_s": 0.004026719000080448,
-          "p95_s": 0.4020242620000545,
-          "max_s": 1.0793000410000104,
+          "per_deal_s": 2.9777634538333095,
+          "p50_s": 0.0035923059999731777,
+          "p95_s": 0.2948746649999521,
+          "max_s": 1.87996624099992,
           "tricks_10_13": {
             "n": 96,
-            "p95_s": 0.3836818319999793,
-            "max_s": 0.4684727119999934
+            "p95_s": 0.30138182199993935,
+            "max_s": 1.2252454990000388
           }
         },
-        "c1h": {
+        "nelli16": {
           "decisions": 338,
-          "per_deal_s": 2.837634057999973,
-          "p50_s": 0.0039033529999414895,
-          "p95_s": 0.11334038899997267,
-          "max_s": 1.1902606380000407,
+          "per_deal_s": 3.059832269999807,
+          "p50_s": 0.0034187839999049174,
+          "p95_s": 0.3320313819999683,
+          "max_s": 0.9124877499999684,
           "tricks_10_13": {
             "n": 96,
-            "p95_s": 0.04899954199993317,
-            "max_s": 1.1902606380000407
+            "p95_s": 0.30562694900004317,
+            "max_s": 0.3678549060000478
           }
         }
       },
       "oom_kill": 0
     },
-    "service_fixture": {
-      "passed": false,
-      "memory": null,
-      "error": "Error: heidi: Huone suljettiin, koska viimeinen pelaaja poistui.\n    at NetworkSession.onStatus (file:///Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/check_hosted_heidi16_service.mjs:52:90)\n    at socket.onclose (file:///Users/pyryouri/Developer/TuppiBrowser-hei",
-      "tables": [
-        {
-          "label": "heidi",
-          "profile": "tuppi_ai_heidi16_sym64_v1",
-          "actions": 94,
-          "completedDeals": 6,
-          "turn_p50_s": 2.2808680830000085,
-          "turn_p95_s": 11.897582665999987,
-          "turn_max_s": 17.679187542,
-          "turns": 93
+    "service_512mib": {
+      "stages_A_D": {
+        "passed": true,
+        "summary": {
+          "anon": 482,
+          "file": 9,
+          "current": 496,
+          "peak": 512,
+          "oom_kill": 0
         },
-        {
-          "label": "nelli-0",
-          "profile": "tuppi_ai_nelli16_sym64_v1",
-          "actions": 43,
-          "completedDeals": 3,
-          "turn_p50_s": 0.87903216599999,
-          "turn_p95_s": 6.103081666000006,
-          "turn_max_s": 11.750997625000004,
-          "turns": 42
-        },
-        {
-          "label": "nelli-1",
-          "profile": "tuppi_ai_nelli16_sym64_v1",
-          "actions": 44,
-          "completedDeals": 3,
-          "turn_p50_s": 0.8841396669999958,
-          "turn_p95_s": 6.700018666999997,
-          "turn_max_s": 11.686617459,
-          "turns": 43
-        },
-        {
-          "label": "nelli-2",
-          "profile": "tuppi_ai_nelli16_sym64_v1",
-          "actions": 71,
-          "completedDeals": 5,
-          "turn_p50_s": 0.9138782499999943,
-          "turn_p95_s": 4.966828834,
-          "turn_max_s": 10.388731124999998,
-          "turns": 70
-        },
-        {
-          "label": "nelli-3",
-          "profile": "tuppi_ai_nelli16_sym64_v1",
-          "actions": 103,
-          "completedDeals": 7,
-          "turn_p50_s": 0.8779294590000063,
-          "turn_p95_s": 4.377794792,
-          "turn_max_s": 9.605090333,
-          "turns": 102
-        },
-        {
-          "label": "tuppiai",
-          "profile": "tuppi_ai_search_v1",
-          "actions": 288,
-          "completedDeals": 20,
-          "turn_p50_s": 0.619127833000006,
-          "turn_p95_s": 3.212737083999993,
-          "turn_max_s": 11.782671459000005,
-          "turns": 287
-        },
-        {
-          "label": "nelli15",
-          "profile": "tuppi_ai_lite_c1h_v3",
-          "actions": 162,
-          "completedDeals": 11,
-          "turn_p50_s": 0.6934376249999914,
-          "turn_p95_s": 3.402028416999994,
-          "turn_max_s": 7.126196083000003,
-          "turns": 161
-        },
-        {
-          "label": "second-search",
-          "profile": "tuppi_ai_heidi16_sym64_v1",
-          "actions": 0,
-          "completedDeals": 0,
-          "turn_p50_s": 0,
-          "turn_p95_s": 0,
-          "turn_max_s": 0,
-          "turns": 0
-        }
-      ],
-      "note": "at 0.5 CPU / 512 MiB seven tables at full speed thrash (anon ~490 MB, file cache ~12 MB) on this image and equally on the live release image heidi15-01 (diagnostics release/linux/diag/service_a_*.json)"
+        "report": "audit_deliverables/tuppi_nelli17_release_20261201/release/linux/diag/service_512m_skipB.json"
+      },
+      "stages_A_B_D": {
+        "passed": false,
+        "note": "stage A ran as in A+D; stage B (saved Heidi 1.2 table switched in under load) thrashed and the fixture aborted when docker exec timed out (known open case, worse than Heidi 1.6)",
+        "report": "audit_deliverables/tuppi_nelli17_release_20261201/release/linux/diag/service_512m_full.json"
+      }
     },
-    "attempt_passed": false,
-    "attempt_error": "TimeoutExpired: Command '['env', 'PATH=/Users/pyryouri/Developer/audit_deliverables/tuppi_slim_lite_20261015:/usr/bin:/bin', '/Users/pyryouri/Developer/toolchains/emsdk/node/24.19.0_64bit/bin/node', '",
+    "attempt_passed": true,
     "not_run": "upgrade from the live image",
-    "records": "/Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/linux/attempt_04"
+    "records": "audit_deliverables/tuppi_nelli17_release_20261201/release/linux/attempt_02"
   },
-  "previous_service_scenario_512mib": {
-    "image": "tuppi-online:heidi16-04",
-    "stage_A_seven_tables": "runs: server RSS 236-240 MB (was ~500 at 1 GiB before the fix), cgroup anon ~460 MB, peak 512 MB with page-cache reclaim, no OOM",
-    "stage_B_heidi12_switch_under_load": "Heidi 1.2 table progresses (3 moves, turn 90 s) but the other tables stall while it runs (anon 485 MB, file cache 4 MB): does not fit",
-    "stage_D_restart": "container restart with all tables restored (profiles intact); the Nelli tables had finished their matches before the restart, so continued play after restart was not exercised here (covered by server restore tests)",
-    "records": [
-      "/Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/linux/diag/service_final2_512m_full.json",
-      "/Users/pyryouri/Developer/audit_deliverables/tuppi_heidi16_release_20261130/release/linux/diag/service_final4_512m_skipB.json"
-    ]
-  },
-  "deployment_parent": "0b114cec57e8fdf4f036d08c56e66fb54ba56678",
+  "deployment_parent": "06942643f2e456c8689f70d4312c5443db5b10e8",
   "browser_build": {
-    "ai_commit": "515dc40fdbf57cc31f4a198ba064d9c0bf21dd3f",
-    "ai_worktree": "TuppiAI-nelli17-20261201",
+    "ai_commit": "d579d76ccba6f487818202277c84e2c7f0269503",
+    "ai_worktree": "TuppiAI-nelli18-20261208",
     "file_map": {
-      "TuppiAI-heidi16-20261130/native/tuppi_core.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_core.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_env.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_env.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_search.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_search.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_dd.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dd.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_mlp.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_mlp.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_sooli.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_sooli.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_sooli_policy.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_sooli_policy.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_dd_wr.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dd_wr.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_lite_net.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_lite_net.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_browser.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_browser.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_parallel.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_parallel.c",
-      "TuppiAI-heidi16-20261130/native/tuppi_dan.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dan.c",
-      "TuppiAI-heidi16-20261130/native/showing_constraints.h": "browser-source/TuppiAI-heidi16-20261130/native/showing_constraints.h",
-      "TuppiAI-heidi16-20261130/native/tuppi_core.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_core.h",
-      "TuppiAI-heidi16-20261130/native/tuppi_dan.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_dan.h",
-      "TuppiAI-heidi16-20261130/native/tuppi_matrix.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_matrix.h",
-      "TuppiAI-heidi16-20261130/native/tuppi_mlp.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_mlp.h",
-      "TuppiAI-heidi16-20261130/native/tuppi_parallel.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_parallel.h",
-      "TuppiBrowser-heidi16-20261130/tools/thread_runtime.js": "browser-source/TuppiBrowser-heidi16-20261130/tools/thread_runtime.js"
+      "TuppiAI-nelli18-20261208/native/tuppi_core.c": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_core.c",
+      "TuppiAI-nelli18-20261208/native/tuppi_env.c": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_env.c",
+      "TuppiAI-nelli18-20261208/native/tuppi_search.c": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_search.c",
+      "TuppiAI-nelli18-20261208/native/tuppi_dd.c": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_dd.c",
+      "TuppiAI-nelli18-20261208/native/tuppi_mlp.c": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_mlp.c",
+      "TuppiAI-nelli18-20261208/native/tuppi_sooli.c": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_sooli.c",
+      "TuppiAI-nelli18-20261208/native/tuppi_sooli_policy.c": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_sooli_policy.c",
+      "TuppiAI-nelli18-20261208/native/tuppi_dd_wr.c": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_dd_wr.c",
+      "TuppiAI-nelli18-20261208/native/tuppi_lite_net.c": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_lite_net.c",
+      "TuppiAI-nelli18-20261208/native/tuppi_browser.c": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_browser.c",
+      "TuppiAI-nelli18-20261208/native/tuppi_parallel.c": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_parallel.c",
+      "TuppiAI-nelli18-20261208/native/tuppi_dan.c": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_dan.c",
+      "TuppiAI-nelli18-20261208/native/showing_constraints.h": "browser-source/TuppiAI-nelli18-20261208/native/showing_constraints.h",
+      "TuppiAI-nelli18-20261208/native/tuppi_core.h": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_core.h",
+      "TuppiAI-nelli18-20261208/native/tuppi_dan.h": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_dan.h",
+      "TuppiAI-nelli18-20261208/native/tuppi_matrix.h": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_matrix.h",
+      "TuppiAI-nelli18-20261208/native/tuppi_mlp.h": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_mlp.h",
+      "TuppiAI-nelli18-20261208/native/tuppi_parallel.h": "browser-source/TuppiAI-nelli18-20261208/native/tuppi_parallel.h",
+      "TuppiBrowser-nelli18-20261208/tools/thread_runtime.js": "browser-source/TuppiBrowser-nelli18-20261208/tools/thread_runtime.js"
     },
-    "wasm_build": "byte-identical to runtime ffda458a (Heidi 1.6): tuppi*.wasm, tuppi*.mjs and build.json copied, not rebuilt",
+    "wasm_build": "rebuilt (tools/build.py single and threads) from the AI tree native sources; only tuppi_browser.c changed since Nelli 1.7, whose WASM the same toolchain reproduces byte for byte",
     "inference_candidates": 8,
-    "runtime_identity": "90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291",
+    "runtime_identity": "737e128c8bb51e887e40b79748413e5fa1d9a0c95d99f5d897d7ff337c1197f1",
     "retained_runtimes": [
       "31426bbf97821e2c275339a66147d8cdfe7ffcbbc6b089b3b9bbc41881415413",
       "33ef8f373a5337a18594f06dda16b919c5bdc54c7c3f35cf39c18ddf7410b85a",
       "4341014ea0acfb9a7673d2bc015ebb36a31ea89c1b638290a4c80652f3748a91",
       "63d3ac3e516499968243fb5a9e77f5b72138a1a9c3fc78d6f8c5e7f0d75e19c6",
       "72bd855dd1c52ffe5817ff07c5c3b5a5c7e34b6bda73fa7832730c7fb5d417a7",
+      "90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291",
       "95497f1ebdf0979b8463f3822cf3db85ad8495ed85ae1fe3e5b3b09962871b5d",
       "ab2b37c6fa31035c211fab2fbf99505dd7b5d4f562dc9fc2a4d1db333f5773bc",
       "d0ef4461f89ef7ac126bf428b908d8dbf2227d82c2a8f6cb823ecde6d02cb769",
       "ffda458ae1fcda17675415d3f6d736daa2d37e59adfe1ad4d35af9e3e99403f9"
     ],
     "previous_browser_build": {
-      "ai_commit": "326f59b6a5f1bf961e17b1dcf538598c1fbb15dd",
-      "ai_worktree": "TuppiAI-heidi16-20261130",
+      "ai_commit": "515dc40fdbf57cc31f4a198ba064d9c0bf21dd3f",
+      "ai_worktree": "TuppiAI-nelli17-20261201",
       "file_map": {
         "TuppiAI-heidi16-20261130/native/tuppi_core.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_core.c",
         "TuppiAI-heidi16-20261130/native/tuppi_env.c": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_env.c",
@@ -4664,8 +4817,9 @@
         "TuppiAI-heidi16-20261130/native/tuppi_parallel.h": "browser-source/TuppiAI-heidi16-20261130/native/tuppi_parallel.h",
         "TuppiBrowser-heidi16-20261130/tools/thread_runtime.js": "browser-source/TuppiBrowser-heidi16-20261130/tools/thread_runtime.js"
       },
+      "wasm_build": "byte-identical to runtime ffda458a (Heidi 1.6): tuppi*.wasm, tuppi*.mjs and build.json copied, not rebuilt",
       "inference_candidates": 8,
-      "runtime_identity": "ffda458ae1fcda17675415d3f6d736daa2d37e59adfe1ad4d35af9e3e99403f9",
+      "runtime_identity": "90b42ca7ea879c2f3181acdc0de5375dbe2220815999d658d5d28f21df901291",
       "retained_runtimes": [
         "31426bbf97821e2c275339a66147d8cdfe7ffcbbc6b089b3b9bbc41881415413",
         "33ef8f373a5337a18594f06dda16b919c5bdc54c7c3f35cf39c18ddf7410b85a",
@@ -4674,7 +4828,8 @@
         "72bd855dd1c52ffe5817ff07c5c3b5a5c7e34b6bda73fa7832730c7fb5d417a7",
         "95497f1ebdf0979b8463f3822cf3db85ad8495ed85ae1fe3e5b3b09962871b5d",
         "ab2b37c6fa31035c211fab2fbf99505dd7b5d4f562dc9fc2a4d1db333f5773bc",
-        "d0ef4461f89ef7ac126bf428b908d8dbf2227d82c2a8f6cb823ecde6d02cb769"
+        "d0ef4461f89ef7ac126bf428b908d8dbf2227d82c2a8f6cb823ecde6d02cb769",
+        "ffda458ae1fcda17675415d3f6d736daa2d37e59adfe1ad4d35af9e3e99403f9"
       ],
       "bots": {
         "nelli11": {
@@ -4753,10 +4908,28 @@
             "vrpo4sym_small_v1.f32",
             "vrpo4sym_v1.f32"
           ]
+        },
+        "nelli17": {
+          "worlds": 64,
+          "mode": 8,
+          "roles": [
+            0,
+            2
+          ],
+          "inference": 4,
+          "context_words": 9,
+          "role_files": [
+            "vrpo4sym_small_v1.f32",
+            "vrpo4sym_p4.f32"
+          ],
+          "role_sets": {
+            "0": "sym",
+            "2": "p4"
+          }
         }
       },
-      "qualification": "audit_deliverables/tuppi_heidi16_release_20261130/release (host Mac checks)",
-      "scope": "Adds Heidi 1.6 and Nelli 1.6 (new games); earlier bots unchanged on fixtures"
+      "qualification": "audit_deliverables/tuppi_nelli17_release_20261201/release (host Mac checks)",
+      "scope": "Adds Nelli 1.7 (new games); earlier bots unchanged on fixtures"
     },
     "bots": {
       "nelli11": {
@@ -4853,100 +5026,45 @@
           "0": "sym",
           "2": "p4"
         }
+      },
+      "nelli18": {
+        "worlds": 64,
+        "mode": 8,
+        "sym": 2,
+        "roles": [
+          0,
+          2
+        ],
+        "inference": 4,
+        "context_words": 9,
+        "role_files": [
+          "vrpo4sym_small_v1.f32",
+          "vrpo4sym_p4.f32"
+        ],
+        "role_sets": {
+          "0": "sym",
+          "2": "p4"
+        }
       }
     },
-    "qualification": "audit_deliverables/tuppi_nelli17_release_20261201/release (host Mac checks)",
-    "scope": "Adds Nelli 1.7 (new games); earlier bots unchanged on fixtures"
+    "qualification": "audit_deliverables/tuppi_nelli18_release_20261208/release (host Mac checks)",
+    "scope": "Adds Nelli 1.8 (new games); earlier bots unchanged on fixtures and whole deals"
   },
-  "hosted_nelli17": {
-    "profile": "tuppi_ai_nelli17_p4sym64_v1",
-    "name": "Nelli 1.7",
-    "bot": "HostedLiteAgent(options=\"c1h_look\", model=\"p4\") = tuppi_ai.lite.LiteAgent(C1H_LOOK, MODEL_P4), server process",
+  "hosted_nelli18": {
+    "profile": "tuppi_ai_nelli18_p4sym2_v1",
+    "name": "Nelli 1.8 (working name)",
+    "bot": "HostedLiteAgent(options=\"c1h_look_sym2\", model=\"p4\") = tuppi_ai.lite.LiteAgent(C1H_LOOK_SYM2, MODEL_P4), server process",
+    "sym": "root-only Sym2: P4 logits averaged over {identity, swap both colour pairs} for the greedy bid/card and the look-ahead ranking",
     "networks": {
       "policy": "vrpo4sym_p4.lite.npz",
       "look_ahead": "vrpo4sym_small_v1.lite.npz"
     },
-    "p4_sha256": {
-      "lite": "9e53aca2d009d2009f32fdd50d4b0347e03035eebcbc1f9761633f87d25ddc07",
-      "pt_source": "cd11fcaeed054b3abf2246dbe10118adaecea17383e9b09072a474d816671703",
-      "compact_f32": "13bea625016fdbfd0a655d9b4a67263819c55d72765f48224500a8c7fc4819fd"
-    },
-    "browser_model_directory": "ai/models/compact_nelli17",
-    "model_manifest_sha256": "126e66254d90ddb02507b8df7f611093dfdba06f1e702bbbaf1001828e2fb599",
-    "showing_fix": "off (as hosted Nelli 1.6); the browser mode 8 has it on",
-    "checkpoint_schema": "tuppi.hosted.controller.lite.v3",
+    "p4_lite_sha256": "9e53aca2d009d2009f32fdd50d4b0347e03035eebcbc1f9761633f87d25ddc07",
+    "browser_model_directory": "ai/models/compact_nelli17 (sym 2)",
+    "showing_fix": "off (as hosted Nelli 1.6/1.7); the browser mode 8 has it on",
+    "checkpoint_schema": "tuppi.hosted.controller.lite.v3 (options c1h_look_sym2)",
     "room_record": "tuppi.server.room_record.v6",
-    "causal_confirmation": "audit_deliverables/tuppi_nelli17_release_20261201/confirm/hosted-nelli17-stage2.json"
+    "causal_confirmation": "audit_deliverables/tuppi_nelli18_release_20261208/confirm/hosted-nelli18-stage2.json"
   },
-  "release_status": "Nelli 1.7 over 0b114ce; coordinator verifies and pushes; owner deploys",
-  "linux_image": {
-    "image": "tuppi-online:nelli17-02",
-    "id": "sha256:a07662a599e30ed3a61c9d3a065100523327b59ef681b793a7f86be752301c74",
-    "bytes": 687141269,
-    "platform": "linux/amd64 (Rosetta, one-vCPU VM)",
-    "built_from_deploy_commit": "8800e208455896d12ea6233614ff758d32434e33",
-    "build_qualification": "Dockerfile in-image checks passed: qualify.py W128/W1024, qualify_lite (500 deals), qualify_heidi (Nelli 1.0/1.1/1.5, hosted Nelli 1.6 and 1.7, 338 decisions each), qualify_compact modes 2/4/5/7/8 and mode 8 on compact_nelli17 (25 roots, value error 0.0), qualify_dan",
-    "at_0.5_cpu_512mib_no_swap": {
-      "direct7_max_decision_s": 2.21,
-      "direct8_max_decision_s": 0.47,
-      "direct8_nelli17_max_decision_s": 0.48,
-      "worker7_max_decision_s": 2.44,
-      "worker4_after_mode7_max_decision_s": 40.68,
-      "cgroup_memory_peak_bytes": {
-        "direct7": 136445952,
-        "direct8": 139755520,
-        "direct8p4": 154824704,
-        "worker7": 483176448,
-        "worker4": 536870912
-      },
-      "nelli17_timing": {
-        "nelli17": {
-          "decisions": 338,
-          "per_deal_s": 2.9777634538333095,
-          "p50_s": 0.0035923059999731777,
-          "p95_s": 0.2948746649999521,
-          "max_s": 1.87996624099992,
-          "tricks_10_13": {
-            "n": 96,
-            "p95_s": 0.30138182199993935,
-            "max_s": 1.2252454990000388
-          }
-        },
-        "nelli16": {
-          "decisions": 338,
-          "per_deal_s": 3.059832269999807,
-          "p50_s": 0.0034187839999049174,
-          "p95_s": 0.3320313819999683,
-          "max_s": 0.9124877499999684,
-          "tricks_10_13": {
-            "n": 96,
-            "p95_s": 0.30562694900004317,
-            "max_s": 0.3678549060000478
-          }
-        }
-      },
-      "oom_kill": 0
-    },
-    "service_512mib": {
-      "stages_A_D": {
-        "passed": true,
-        "summary": {
-          "anon": 482,
-          "file": 9,
-          "current": 496,
-          "peak": 512,
-          "oom_kill": 0
-        },
-        "report": "audit_deliverables/tuppi_nelli17_release_20261201/release/linux/diag/service_512m_skipB.json"
-      },
-      "stages_A_B_D": {
-        "passed": false,
-        "note": "stage A ran as in A+D; stage B (saved Heidi 1.2 table switched in under load) thrashed and the fixture aborted when docker exec timed out (known open case, worse than Heidi 1.6)",
-        "report": "audit_deliverables/tuppi_nelli17_release_20261201/release/linux/diag/service_512m_full.json"
-      }
-    },
-    "attempt_passed": true,
-    "not_run": "upgrade from the live image",
-    "records": "audit_deliverables/tuppi_nelli17_release_20261201/release/linux/attempt_02"
-  }
+  "release_status": "Nelli 1.8 (working name) over e8be081; coordinator verifies and pushes; owner deploys"
 }

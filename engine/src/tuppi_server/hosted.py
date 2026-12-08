@@ -166,16 +166,16 @@ def verify_bot_identity(level: str = "full") -> dict:
 
 
 def bot_options(identity: dict) -> list[dict]:
-    """The bots new rooms may choose. Nelli 1.0-1.6 and Heidi 1.1-1.5 are no
-    longer offered; rooms that chose them keep them (match_runner.py). Nelli 1.7
-    (Nelli 1.6 with the P4 network, since 1 December 2026) is a lite bot of this
+    """The bots new rooms may choose. Nelli 1.0-1.7 and Heidi 1.1-1.5 are no
+    longer offered; rooms that chose them keep them (match_runner.py). Nelli 1.8
+    (Nelli 1.7 with root-only Sym2, since 8 December 2026) is a lite bot of this
     process; Heidi 1.6 needs the hosted compact worker
     (TUPPI_HOSTED_HEIDI10=1, the identity's ``heidi16`` entry), which serves every
     search profile one table at a time."""
-    from .match_runner import BOT_DISPLAY_NAMES, HEIDI16_PROFILE_KEY, NELLI17_PROFILE_KEY, TUPPI_AI_PROFILE_KEY, DAN11_PROFILE_KEY
+    from .match_runner import BOT_DISPLAY_NAMES, HEIDI16_PROFILE_KEY, NELLI18_PROFILE_KEY, TUPPI_AI_PROFILE_KEY, DAN11_PROFILE_KEY
     if identity.get("level") != "lite":
         return []
-    return ([{"profile": key, "name": BOT_DISPLAY_NAMES[key]} for key in (TUPPI_AI_PROFILE_KEY, NELLI17_PROFILE_KEY)] +
+    return ([{"profile": key, "name": BOT_DISPLAY_NAMES[key]} for key in (TUPPI_AI_PROFILE_KEY, NELLI18_PROFILE_KEY)] +
             ([{"profile": HEIDI16_PROFILE_KEY, "name": BOT_DISPLAY_NAMES[HEIDI16_PROFILE_KEY], "max_active_tables": 1}]
              if identity.get("heidi16") else []) +
             ([{"profile": DAN11_PROFILE_KEY, "name": BOT_DISPLAY_NAMES[DAN11_PROFILE_KEY]}]

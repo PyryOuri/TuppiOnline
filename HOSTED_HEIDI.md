@@ -184,3 +184,17 @@ Nelli 1.7 against hosted Nelli 1.6 confirmed its gain before release
 rooms, so finish or close them before a rollback. Details: engine docs `NELLI17_SERVER.md` (TuppiProject
 268cfca). The Docker build also runs `qualify_compact.py --mode 8` on
 `compact-reference-nelli17.json` (models/compact_nelli17) and `qualify_heidi.py` checks hosted Nelli 1.7.
+
+## Nelli 1.8 (8 December 2026)
+
+New rooms are offered Nelli 1.8 (profile `tuppi_ai_nelli18_p4sym2_v1`, working name) instead of Nelli 1.7: Nelli
+1.7 plus root-only Sym2 (P4's logits averaged over {identity, swap both colour pairs} for the greedy bid or card
+and the look-ahead's root ranking; `LiteAgent(C1H_LOOK_SYM2, MODEL_P4)`), a lite bot of the server process with the
+showing fix off, on the one lite thread; lite.v3 checkpoint (options `c1h_look_sym2`) and room record v6. No new
+model file. The browser offers it locally (bot id `nelli18`: controller mode 8 with `tb_configure_sym(2)`, rebuilt
+WASM, runtime `737e128c...`). Heidi 1.6 is unchanged. Saved Nelli 1.7 rooms and games keep Nelli 1.7; earlier
+browser runtimes stay served byte-identical. A pre-declared 15,360-deal duplicate of hosted Nelli 1.8 against
+hosted Nelli 1.7 is recorded in audit_deliverables/tuppi_nelli18_release_20261208/RELEASE.md. A server older than
+this release refuses Nelli 1.8 rooms, so finish or close them before a rollback. Details: engine docs
+`NELLI18_SERVER.md` (TuppiProject 3252957). The Docker build also runs
+`qualify_compact.py --mode 8` on `compact-reference-nelli18.json` and `qualify_heidi.py` checks hosted Nelli 1.8.

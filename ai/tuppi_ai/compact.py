@@ -38,6 +38,12 @@ encoder 2) instead of vrpo4sym_v1. Its directory models/compact_nelli17
 models/compact_sym with only role 2 replaced; CompactController(NELLI17_DIRECTORY, mode=8) is the
 browser's Nelli 1.7 (the same native mode 8). Heidi 1.6 and Nelli 1.6 keep models/compact_sym.
 The hosted server runs Nelli 1.7 as a lite bot in its own process (tuppi_ai.lite.MODEL_P4).
+
+Nelli 1.8 (8 December 2026; working name) is Nelli 1.7 plus root-only Sym2:
+CompactController(NELLI17_DIRECTORY, mode=8, sym=2) calls tb_configure_sym(2) after every
+tb_configure_bot (the native mode 8's greedy bid/card and look-ahead ranking use P4's logits
+averaged over {identity, swap both colour pairs}); it is the browser's Nelli 1.8 and the hosted
+LiteAgent(C1H_LOOK_SYM2, MODEL_P4) (tuppi_ai.lite.NELLI_PROFILES["nelli18"]). Same nine-word context.
 """
 from __future__ import annotations
 
@@ -142,9 +148,13 @@ def _networks(directory: Path):
 
 
 class CompactController:
-    def __init__(self, directory: Path | None = None, mode: int = 2):
+    def __init__(self, directory: Path | None = None, mode: int = 2, sym: int = 0):
+        """`sym` 2: mode 8 with root-only Sym2 (Nelli 1.8); 0 off. Applies whenever mode 8 is selected."""
         self.modes = SYM_MODES if type(mode) is int and mode in SYM_MODES else MODES
         mode = _mode(mode, self.modes)
+        if type(sym) is not int or sym not in (0, 2) or (sym and mode != 8):
+            raise ValueError("compact controller sym must be 0, or 2 with mode 8")
+        self.sym = sym
         sym = self.modes == SYM_MODES
         directory = (SYM_DIRECTORY if sym else ROOT / "models/compact") if directory is None else Path(directory)
         identity = model_identity(directory, _networks(directory) if sym else NETWORKS)
@@ -158,6 +168,8 @@ class CompactController:
         lib.tb_restore_context.argtypes = [C.c_int, C.c_uint32, C.c_uint32, C.c_int]
         lib.tb_restore_net_context.argtypes = [C.c_int] + [C.c_uint32] * 4
         lib.tb_restore_look_context.argtypes = [C.c_int, C.c_uint32, C.c_uint32]
+        if sym:
+            lib.tb_configure_sym.argtypes = [C.c_int]
         lib.tb_context.argtypes = [C.c_int, C.c_int]
         lib.tb_context.restype = C.c_uint32
         lib.tb_choose_observation.argtypes = [C.POINTER(native.TcObs), C.POINTER(C.c_int32), C.c_int]
@@ -187,6 +199,8 @@ class CompactController:
         inference = SYM_INFERENCE if mode in SYM_MODES else INFERENCE
         if self.lib.tb_configure_bot(mode, people) or self.lib.tb_configure_inference(inference, 1):
             raise RuntimeError("compact inference configuration failed")
+        if mode == 8 and self.sym and self.lib.tb_configure_sym(self.sym):
+            raise RuntimeError("compact Sym2 configuration failed")
         self.mode = mode
 
     def choose(self, observation, context, human_seats=(), mode=None):

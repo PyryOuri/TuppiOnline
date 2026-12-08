@@ -60,14 +60,16 @@ COPY --from=qualified /app/qualification/compact-reference-heidi16.json qualific
 COPY --from=qualified /app/qualification/compact-reference-nelli16.json qualification/compact-reference-nelli16.json
 COPY --from=qualified /app/qualification/nelli17-hosted-reference.json qualification/nelli17-hosted-reference.json
 COPY --from=qualified /app/qualification/compact-reference-nelli17.json qualification/compact-reference-nelli17.json
+COPY --from=qualified /app/qualification/nelli18-hosted-reference.json qualification/nelli18-hosted-reference.json
+COPY --from=qualified /app/qualification/compact-reference-nelli18.json qualification/compact-reference-nelli18.json
 ENV PYTHONPATH=/app/engine/src:/app/ai PYTHONDONTWRITEBYTECODE=1 \
     TUPPI_HOSTED_BOT_LEVEL=lite TUPPI_HOSTED_HEIDI10=1 TUPPI_HOSTED_DAN11=1 \
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 # These checks execute inside the final, PyTorch-free filesystem: plain lite, Nelli 1.0,
-# 1.1, 1.5 and hosted Nelli 1.6 and 1.7 (lite C1H_LOOK in the server process, showing fix off), and the
+# 1.1, 1.5 and hosted Nelli 1.6, 1.7 and 1.8 (lite C1H_LOOK in the server process, showing fix off; 1.8 with Sym2), and the
 # compact controller in modes 2 (Heidi 1.1), 4 (Heidi 1.2), 5 (Heidi 1.5, models/compact_sym),
 # 7 (Heidi 1.6) and 8 (the browser's Nelli 1.6, nine-word contexts; same directory; and the browser's
-# Nelli 1.7, the same mode on models/compact_nelli17).
+# Nelli 1.7, the same mode on models/compact_nelli17, and Nelli 1.8, that with tb_configure_sym(2)).
 RUN python qualification/qualify_lite.py \
     && python qualification/qualify_heidi.py \
     && python qualification/qualify_compact.py --no-torch --report qualification/compact-result.json \
@@ -81,6 +83,8 @@ RUN python qualification/qualify_lite.py \
          --report qualification/compact-nelli16-result.json \
     && python qualification/qualify_compact.py --no-torch --mode 8 --reference qualification/compact-reference-nelli17.json \
          --report qualification/compact-nelli17-result.json \
+    && python qualification/qualify_compact.py --no-torch --mode 8 --reference qualification/compact-reference-nelli18.json \
+         --report qualification/compact-nelli18-result.json \
     && python qualification/qualify_dan.py --no-torch --report qualification/dan-result.json \
     && groupadd --gid 10001 tuppi && useradd --uid 10001 --gid tuppi --no-create-home tuppi \
     && chmod +x start.sh

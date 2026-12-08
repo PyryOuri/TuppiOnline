@@ -38,3 +38,9 @@ runtime's WASM and build.json byte for byte (built from the native sources of Tu
 TuppiAI 515dc40 (TuppiAI-nelli17-20261201) keeps unchanged); only models.json differs: it adds P4
 (vrpo4sym_p4.f32, "set": "p4", Nelli 1.7's role 2). The hosted `ai/` is from TuppiAI-nelli17-20261201 with the tools of
 TuppiBrowser-nelli17-20261201. The Heidi 1.6 runtime (ffda458a...) and the earlier ones stay retained.
+
+Nelli 1.8 release (8 December 2026): the current runtime `737e128c...` is a WASM rebuild
+from the native sources of TuppiAI d579d76 (TuppiAI-nelli18-20261208), snapshotted here; the only native
+change since Nelli 1.7 is tuppi_browser.c (mode 8's root-only Sym2 option, tb_configure_sym). models.json is
+unchanged. The hosted `ai/` is from TuppiAI-nelli18-20261208 with the tools of TuppiBrowser-nelli18-20261208. The Nelli 1.7 runtime
+(90b42ca7...) and the earlier ones stay retained.

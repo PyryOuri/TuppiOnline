@@ -42,6 +42,7 @@ from .match_runner import (
     HEIDI16_PROFILE_KEY,
     NELLI16_PROFILE_KEY,
     NELLI17_PROFILE_KEY,
+    NELLI18_PROFILE_KEY,
     HEIDI_SEARCH_MODES,
     DAN11_PROFILE_KEY,
     LiveMatchRunner,
@@ -132,7 +133,7 @@ RESEARCH_BOT_IDS = {HEIDI_LITE_PROFILE_KEY: "heidi05", HEIDI_SEARCH_PROFILE_KEY:
                     NELLI11_PROFILE_KEY: "nelli11", HEIDI12_PROFILE_KEY: "heidi12", DAN11_PROFILE_KEY: "dan11",
                     NELLI15_PROFILE_KEY: "nelli15", HEIDI15_PROFILE_KEY: "heidi15",
                     NELLI16_PROFILE_KEY: "nelli16", HEIDI16_PROFILE_KEY: "heidi16",
-                    NELLI17_PROFILE_KEY: "nelli17"}
+                    NELLI17_PROFILE_KEY: "nelli17", NELLI18_PROFILE_KEY: "nelli18"}
 
 
 @dataclass(slots=True)
@@ -390,8 +391,8 @@ class RoomManager:
     ) -> tuple[Room, Session]:
         name = self._validate_name(display_name)
         self._validate_ai_seats(ai_seats)
-        # Nelli 1.0-1.6 and Heidi 1.1-1.5 stay accepted (an older client may
-        # still ask for them); new clients are offered Nelli 1.7 and Heidi 1.6.
+        # Nelli 1.0-1.7 and Heidi 1.1-1.5 stay accepted (an older client may
+        # still ask for them); new clients are offered Nelli 1.8 and Heidi 1.6.
         if bot_profile is not None and (self._ai_profile_key != TUPPI_AI_PROFILE_KEY or
                 bot_profile not in {TUPPI_AI_PROFILE_KEY, *HEIDI_PROFILE_KEYS}):
             raise RoomError("invalid_bot_profile")

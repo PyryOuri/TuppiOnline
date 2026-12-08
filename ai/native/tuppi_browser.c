@@ -93,6 +93,9 @@ static uint64_t gate_rngs[4], belief_rngs[4];
  * bot's sooli and safety-net cursors; it starts as tb_configure's search cursor. */
 static uint64_t look_rngs[4];
 static uint64_t look_initial(int seat) { return (uint64_t)(2 * seat) * 2654435761ULL + 1; }
+/* Mode 8's root-only suit averaging (Nelli 1.8, 8 December 2026): 0 off (Nelli 1.6 / 1.7),
+ * 2 Sym2. tb_configure and tb_configure_bot reset it; tb_configure_sym sets it. */
+static int look_sym;
 static double match_equity[50];
 /* Dan is an additive explicit entry point; modes 0-4 and their context
  * formats remain unchanged. The caller owns proposal/commit of Dan state. */
@@ -122,7 +125,7 @@ int tb_configure(int n_worlds, const double *equity) {
   if (!models[0] || (!models[1] && !models[2]) || !equity || n_worlds < 1 || n_worlds > 1024 ||
       (n_worlds > 128 && n_worlds % 128)) return -1;
   worlds = n_worlds;
-  bot_mode = 0; human_mask = 0; bid_mode = 0;
+  bot_mode = 0; human_mask = 0; bid_mode = 0; look_sym = 0;
   memcpy(match_equity, equity, sizeof match_equity);
   tc_set_showing_fix(1);
 #ifdef __EMSCRIPTEN__
@@ -160,7 +163,7 @@ int tb_configure(int n_worlds, const double *equity) {
  * tb_look_choose in tricks 10-13; roles 0 and 2, worlds of at least 10). */
 int tb_configure_bot(int mode, int people) {
   if (mode < 0 || mode > 8 || people < 0 || people > 15 || !envs[0] || !mode_ready(mode)) return -1;
-  bot_mode = mode; human_mask = people; bid_mode = 0;
+  bot_mode = mode; human_mask = people; bid_mode = 0; look_sym = 0;
   const int pib = infer_mode(mode);
   for (int s = 0; s < 4; ++s) {
     tc_env_set_belief(envs[s], pib ? likelihood_model() : NULL, pib ? 4 : 0, 2.0, 0.5, 1);
@@ -629,14 +632,21 @@ static int choose_rc2c(int seat, const TcObs *obs, const int *ids, int k) {
  * environment: 4 * 64 game slots, play inference on `rollout` (PIB4, T2,
  * eps 0.5, all seats; people as tc_env_set_belief_humans), sooli by the
  * heuristics. Mode 8 and tuppi_ai.lite (hosted) both call it. */
-int tb_look_choose(TcEnv *env, const TcMlp *rollout, const TcMlp *anchor, const TcObs *obs,
-                   const int32_t *ids, int k, uint64_t *rng) {
-  if (!env || !rollout || !anchor || !obs || !ids || !rng || k < 1 || k > 13 ||
-      obs->phase != TC_PH_PLAY || obs->soolaaja >= 0) return -1;
-  for (int i = 0; i < k; ++i) if (ids[i] < 0 || ids[i] >= 52) return -1;
-  uint8_t features[2048]; float q[TC_NUM_ACTIONS];
-  tc_encode_v(obs, features, tc_mlp_encoder(anchor));
-  tc_mlp_forward(anchor, features, 1, q);
+static int look_valid(const TcEnv *env, const TcMlp *rollout, const TcObs *obs, const int32_t *ids, int k,
+                      const uint64_t *rng) {
+  if (!env || !rollout || !obs || !ids || !rng || k < 1 || k > 13 ||
+      obs->phase != TC_PH_PLAY || obs->soolaaja >= 0) return 0;
+  for (int i = 0; i < k; ++i) if (ids[i] < 0 || ids[i] >= 52) return 0;
+  return 1;
+}
+
+/* tb_look_choose with the root ranking given: `q` (156 logits, original action ids) ranks
+ * and picks the class representatives instead of the anchor's own forward pass. The
+ * hosted lite bot's root-only SymK (LiteOptions.sym) passes its suit-averaged logits;
+ * play-outs and play inference still use `rollout` alone. */
+int tb_look_choose_q(TcEnv *env, const TcMlp *rollout, const TcObs *obs, const float *q,
+                     const int32_t *ids, int k, uint64_t *rng) {
+  if (!q || !look_valid(env, rollout, obs, ids, k, rng)) return -1;
   int32_t reps[SYM_TOP];
   int n = h5_representatives(obs, ids, k, q, NULL, 0, reps, SYM_TOP);
   if (n < 1) return -1;
@@ -645,8 +655,99 @@ int tb_look_choose(TcEnv *env, const TcMlp *rollout, const TcMlp *anchor, const 
   return choice < 0 ? -3 : reps[choice];
 }
 
+int tb_look_choose(TcEnv *env, const TcMlp *rollout, const TcMlp *anchor, const TcObs *obs,
+                   const int32_t *ids, int k, uint64_t *rng) {
+  if (!anchor || !look_valid(env, rollout, obs, ids, k, rng)) return -1;
+  uint8_t features[2048]; float q[TC_NUM_ACTIONS];
+  tc_encode_v(obs, features, tc_mlp_encoder(anchor));
+  tc_mlp_forward(anchor, features, 1, q);
+  return tb_look_choose_q(env, rollout, obs, q, ids, k, rng);
+}
+
 static int look_window(const TcObs *obs) {
   return obs->phase == TC_PH_PLAY && obs->soolaaja < 0 && obs->n_played / 4 >= 9 && obs->n_played / 4 < 13;
+}
+
+/* Root-only Sym2 (Nelli 1.8 = Nelli 1.7 + Sym2; tuppi_ai.lite LiteOptions.sym = 2 and
+ * tuppi_ai/suitsym.py, the Colab bundle symavg_20261207's view set {identity, swap both colour
+ * pairs}): the anchor's logits averaged over the two views, each mapped back to the original
+ * action ids, q[a] = (net(x)[a] + net(x[src])[back[a]]) / 2, from one two-row forward. Mode 8
+ * uses them for the greedy bid or card and as the look-ahead's root ranking
+ * (tb_look_choose_q); play-outs, play inference and the safety net stay plain. */
+enum { SYM2_MAX_DIM = 2048 };
+static const int sym2_suits[4] = {1, 0, 3, 2};
+static int32_t sym2_src[SYM2_MAX_DIM], sym2_back[TC_NUM_ACTIONS];
+static int sym2_encoder;
+
+static int sym2_card(int c) { return sym2_suits[c / 13] * 13 + c % 13; }
+
+/* Column j of a row is column image[j] of the relabelled row's (suitsym.feature_image). */
+static void sym2_put(int32_t *image, int start, int stride, int n, int c) {
+  for (int i = 0; i < n; ++i) image[start + c + stride * i] = start + sym2_card(c) + stride * i;
+}
+
+static int sym2_tables(int encoder) {
+  if (encoder != 1 && encoder != 2) return -1;
+  if (sym2_encoder == encoder) return 0;
+  const int dim = tc_feature_dim_v(encoder);
+  if (dim > SYM2_MAX_DIM) return -1;
+  /* Encoder layout (tuppi_core.c F_* and F2_*). */
+  const int led_suit = 832, void_ = 836, show = 848, unseen = 1076, f_dim = 1223;
+  const int trick_of = f_dim, won = f_dim + 52 * 13;
+  if (tc_feature_dim_v(1) != f_dim || tc_feature_dim_v(2) != won + 52) return -1;
+  int32_t image[SYM2_MAX_DIM];
+  for (int j = 0; j < dim; ++j) image[j] = j;
+  for (int c = 0; c < 52; ++c) {
+    sym2_put(image, 0, 52, 1, c);        /* hand */
+    sym2_put(image, 52, 52, 4, c);       /* played x4 */
+    sym2_put(image, 260, 52, 4, c);      /* led x4 */
+    sym2_put(image, 468, 52, 4, c);      /* discard x4 */
+    sym2_put(image, 676, 52, 3, c);      /* trick x3 */
+    sym2_put(image, show, 56, 4, c);     /* show x4 (card columns of each 56-column block) */
+    sym2_put(image, unseen, 52, 1, c);   /* unseen */
+    if (encoder == 2) {
+      for (int i = 0; i < 13; ++i) image[trick_of + 13 * c + i] = trick_of + 13 * sym2_card(c) + i;
+      image[won + c] = won + sym2_card(c);
+    }
+  }
+  for (int s = 0; s < 4; ++s) {
+    image[led_suit + s] = led_suit + sym2_suits[s];
+    for (int r = 0; r < 3; ++r) image[void_ + 4 * r + s] = void_ + 4 * r + sym2_suits[s];
+  }
+  for (int j = 0; j < dim; ++j) sym2_src[image[j]] = j;
+  for (int a = 0; a < TC_NUM_ACTIONS; ++a)
+    sym2_back[a] = a < 52 ? sym2_card(a) : 52 + 52 * ((a - 52) / 52) + sym2_card((a - 52) % 52);
+  sym2_encoder = encoder;
+  return 0;
+}
+
+static int sym2_logits(const TcMlp *model, const TcObs *obs, float *q) {
+  const int encoder = tc_mlp_encoder(model), dim = tc_feature_dim_v(encoder);
+  if (sym2_tables(encoder)) return -1;
+  uint8_t rows[2 * SYM2_MAX_DIM]; float out[2 * TC_NUM_ACTIONS];
+  tc_encode_v(obs, rows, encoder);
+  for (int j = 0; j < dim; ++j) rows[dim + j] = rows[sym2_src[j]];
+  tc_mlp_forward(model, rows, 2, out);
+  for (int a = 0; a < TC_NUM_ACTIONS; ++a)
+    q[a] = (out[a] + out[TC_NUM_ACTIONS + sym2_back[a]]) / 2.0f;
+  return 0;
+}
+
+/* Mode 8 only, after tb_configure_bot: 0 or 1 off, 2 Sym2. */
+int tb_configure_sym(int k) {
+  if (bot_mode != 8 || (k != 0 && k != 1 && k != 2)) return -1;
+  if (k == 2 && sym2_tables(tc_mlp_encoder(anchor_model()))) return -1;
+  look_sym = k == 2 ? 2 : 0;
+  return 0;
+}
+
+/* Test hook: Sym2's feature gather (src, tc_feature_dim_v(encoder) entries) and action map
+ * back (156 entries), as suitsym.SymViews(2, encoder) view 1. */
+int tb_sym_tables(int encoder, int32_t *src, int32_t *back) {
+  if (!src || !back || sym2_tables(encoder)) return -1;
+  memcpy(src, sym2_src, sizeof(int32_t) * (size_t)tc_feature_dim_v(encoder));
+  memcpy(back, sym2_back, sizeof sym2_back);
+  return tc_feature_dim_v(encoder);
 }
 
 /* Test hook: the mean gains over the anchor and their standard errors of the
@@ -671,15 +772,20 @@ static int choose_observation(int seat, const TcObs *observation, const int *leg
     if (obs.phase >= TC_PH_SOOLI_OFFER) return tc_sooli_policy(&obs, &rngs[seat]);
     TcMlp *model = anchor_model();
     uint8_t features[2048]; float q[TC_NUM_ACTIONS];
-    tc_encode_v(&obs, features, tc_mlp_encoder(model));
-    tc_mlp_forward(model, features, 1, q);
+    if (look_sym == 2) {
+      if (sym2_logits(model, &obs, q)) return -3;
+    } else {
+      tc_encode_v(&obs, features, tc_mlp_encoder(model));
+      tc_mlp_forward(model, features, 1, q);
+    }
     int best = 0;
     for (int i = 1; i < k; ++i)
       if (q[ids[i]] > q[ids[best]] || (q[ids[i]] == q[ids[best]] && ids[i] < ids[best])) best = i;
     int action = ids[best];
     if (bot_mode == 8 && look_window(&obs)) {
       /* Mode 8: the look-ahead's card when it differs from the greedy one. */
-      int look = tb_look_choose(envs[seat], models[0], model, &obs, ids, k, &look_rngs[seat]);
+      int look = look_sym == 2 ? tb_look_choose_q(envs[seat], models[0], &obs, q, ids, k, &look_rngs[seat])
+                               : tb_look_choose(envs[seat], models[0], model, &obs, ids, k, &look_rngs[seat]);
       if (look < 0) return -3;
       if (look != action) return look;
     }
