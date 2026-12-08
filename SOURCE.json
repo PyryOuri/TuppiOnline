@@ -4528,7 +4528,7 @@
     }
   ],
   "release": "a21c2053e8848f230bb6bd835144a3b804534f2649007ea62703dd316cb625bf",
-  "linux_image_executed": false,
+  "linux_image_executed": true,
   "hosted_compact": {
     "profile": "tuppi_ai_heidi12_pib8_v1",
     "name": "Heidi 1.2",
@@ -5066,5 +5066,73 @@
     "room_record": "tuppi.server.room_record.v6",
     "causal_confirmation": "audit_deliverables/tuppi_nelli18_release_20261208/confirm/hosted-nelli18-stage2.json"
   },
-  "release_status": "Nelli 1.8 (working name) over e8be081; coordinator verifies and pushes; owner deploys"
+  "release_status": "Nelli 1.8 (working name) over e8be081; coordinator verifies and pushes; owner deploys",
+  "linux_image": {
+    "image": "tuppi-online:nelli18-03",
+    "id": "sha256:2aafb455a05835f036f0ee50c6ecdb648c21e8cff8686fd4d6be136366d6f0a7",
+    "bytes": 775906923,
+    "platform": "linux/amd64 (Rosetta, one-vCPU VM)",
+    "built_from_deploy_commit": "c7bc489adf1a3dc3142e94521c53668bcf9966ec",
+    "build_qualification": "Dockerfile in-image checks passed: qualify.py W128/W1024, qualify_lite (500 deals), qualify_heidi (Nelli 1.0/1.1/1.5, hosted Nelli 1.6, 1.7 and 1.8, 338 decisions each), qualify_compact modes 2/4/5/7/8, mode 8 on compact_nelli17 (25 roots) and mode 8 + Sym2 (Nelli 1.8, 28 roots), value error 0.0, qualify_dan",
+    "at_0.5_cpu_512mib_no_swap": {
+      "direct7_max_decision_s": 2.21,
+      "direct8_max_decision_s": 0.4,
+      "direct8_nelli17_max_decision_s": 0.41,
+      "direct8_nelli18_max_decision_s": 0.41,
+      "worker7_max_decision_s": 2.18,
+      "worker4_after_mode7_max_decision_s": 36.33,
+      "cgroup_memory_peak_bytes": {
+        "direct7": 135569408,
+        "direct8": 138928128,
+        "direct8p4": 176742400,
+        "direct8sym2": 141897728,
+        "worker7": 447754240,
+        "worker4": 469639168
+      },
+      "nelli18_vs_nelli17_timing": {
+        "nelli18": {
+          "decisions": 338,
+          "per_deal_s": 3.473011854500006,
+          "p50_s": 0.004227743000001283,
+          "p95_s": 0.43617474600000605,
+          "max_s": 1.1919640300000083,
+          "tricks_10_13": {
+            "n": 96,
+            "p95_s": 0.30284781499995006,
+            "max_s": 0.41302042399991024
+          }
+        },
+        "nelli17": {
+          "decisions": 338,
+          "per_deal_s": 2.9661050373333637,
+          "p50_s": 0.0036423779999950057,
+          "p95_s": 0.29244784399998025,
+          "max_s": 1.8732011360000342,
+          "tricks_10_13": {
+            "n": 96,
+            "p95_s": 0.30308365300004425,
+            "max_s": 1.112660445000074
+          }
+        }
+      },
+      "oom_kill": 0
+    },
+    "service_512mib": {
+      "stages_A_D": {
+        "passed": true,
+        "summary": {
+          "anon": 480,
+          "file": 10,
+          "current": 497,
+          "peak": 512,
+          "oom_kill": 0
+        },
+        "report": "audit_deliverables/tuppi_nelli18_release_20261208/release/linux/diag/service_512m_skipB.json"
+      },
+      "stages_A_B_D": "not run (the known open Heidi 1.2 switch case of the Nelli 1.7 release; nothing in it changed)"
+    },
+    "attempt_passed": true,
+    "not_run": "upgrade from the live image",
+    "records": "audit_deliverables/tuppi_nelli18_release_20261208/release/linux/attempt_03"
+  }
 }
