@@ -1,8 +1,9 @@
 """VRPO self-play (ai/tuppi_ai/vrpo.py) for CUDA machines, resumable.
 
 The estimator and the update are those of `tuppi_ai.vrpo` (Fan and Farina's
-VRPO: PPO with a privileged Q critic and Q-boosted advantages); its `Critic`,
-`trace` and `pack_hidden` are imported, not copied, and tests/test_learner.py
+VRPO: PPO with a privileged Q critic and Q-boosted advantages); its `Critic` and
+`trace` are imported, not copied (`pack_hidden` is the bit-identical
+faster version in hidden_bits.py), and tests/test_learner.py
 checks that one update here equals one update there. What differs:
 
 - device: CUDA, MPS or CPU; self-play by `lockstep.rollouts` with the actor on
@@ -42,7 +43,9 @@ from . import MODELS, REPO, arch, checkpoint, device, lockstep, tn  # noqa: F401
 from tuppi_ai import model as qmodel
 from tuppi_ai import native
 from tuppi_ai.value import _unpack
-from tuppi_ai.vrpo import HIDDEN_BITS, SCALE, Critic, pack_hidden, trace
+from tuppi_ai.vrpo import HIDDEN_BITS, SCALE, Critic, trace
+
+from .hidden_bits import pack_hidden  # bit-identical to tuppi_ai.vrpo.pack_hidden, ~11x faster
 
 PANEL = "vrpo4_final.pt,vrpo3_final.pt,vrpo1_actor_0504.pt"
 

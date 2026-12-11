@@ -93,33 +93,10 @@ class Critic(nn.Module):
         return self.out(torch.relu(self.norm(self.blocks(torch.relu(self.inp(x.float()))))))
 
 
-_CARDS = np.uint64((1 << 52) - 1)
-_BIT_REVERSE = np.array([int(f"{i:08b}"[::-1], 2) for i in range(256)], np.uint8)
-
-
-def pack_hidden_reference(hidden: np.ndarray) -> np.ndarray:
-    """The original pack_hidden: one uint8 per bit, then np.packbits (about 9 GB of
-    temporaries at 3.55M rows). Kept as the reference for tests/test_pack_hidden.py."""
+def pack_hidden(hidden: np.ndarray) -> np.ndarray:
+    """uint64 [n, 3] hands -> packed bits [n, 20] (156 bits: 3 x 52, relative seats 1..3)."""
     bits = ((hidden[:, :, None] >> np.arange(52, dtype=np.uint64)) & np.uint64(1)).astype(np.uint8)
     return np.packbits(bits.reshape(len(hidden), HIDDEN_BITS), axis=1)
-
-
-def pack_hidden(hidden: np.ndarray) -> np.ndarray:
-    """uint64 [n, 3] hands -> packed bits [n, 20] (156 bits: 3 x 52, relative seats 1..3).
-
-    Bit k of the 156 (k = 52 * seat + card) goes to byte k // 8, most significant bit first,
-    as np.packbits does. Bit-identical to pack_hidden_reference: the three 52-bit hands are
-    concatenated into one little-endian 192-bit word per row, whose first 20 bytes hold bit k
-    at position k % 8 of byte k // 8; a table reverses the bits of each byte."""
-    h = np.asarray(hidden, dtype=np.uint64)
-    if h.ndim != 2 or h.shape[1] != 3:
-        raise ValueError("hidden must be [n, 3]")
-    h0, h1, h2 = (h[:, s] & _CARDS for s in range(3))
-    words = np.empty((len(h), 3), dtype="<u8")
-    words[:, 0] = h0 | (h1 << np.uint64(52))
-    words[:, 1] = (h1 >> np.uint64(12)) | (h2 << np.uint64(40))
-    words[:, 2] = h2 >> np.uint64(24)
-    return _BIT_REVERSE[words.view(np.uint8)[:, :20]]
 
 
 def trace(qa: torch.Tensor, v: torch.Tensor, team: torch.Tensor, reward_team0: torch.Tensor, index: torch.Tensor,

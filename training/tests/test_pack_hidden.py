@@ -1,4 +1,5 @@
-"""pack_hidden (the critic's hidden-hand bits) is bit-identical to the original np.packbits path,
+"""pack_hidden (training/tuppi_train/hidden_bits.py) is bit-identical to the hosted
+tuppi_ai.vrpo.pack_hidden (np.packbits path),
 on random and real rollout inputs, after the copy to CPU or MPS and after the learner's unpack,
 and one learner update with it equals one update with the original."""
 
@@ -14,8 +15,10 @@ from conftest import RULESET, rng
 import tuppi_train
 from tuppi_train import vrpo_gpu
 from tuppi_ai import native, vrpo
+from tuppi_train import hidden_bits
 from tuppi_ai.value import _unpack
-from tuppi_ai.vrpo import HIDDEN_BITS, pack_hidden, pack_hidden_reference
+from tuppi_ai.vrpo import HIDDEN_BITS
+from tuppi_train.hidden_bits import pack_hidden, pack_hidden_reference
 
 V1 = str(tuppi_train.MODELS / "vrpo1_actor_0504.pt")
 DEVICES = ["cpu"] + (["mps"] if torch.backends.mps.is_available() else [])
@@ -85,5 +88,6 @@ def test_real_rollout_and_update_identical(make_env, net1, tmp_path, monkeypatch
         assert s0.keys() == s1.keys() and all(torch.equal(s0[k], s1[k]) for k in s0)
 
 
-def test_old_module_uses_it():
-    assert vrpo.pack_hidden is pack_hidden and vrpo_gpu.pack_hidden is pack_hidden
+def test_learner_uses_it_and_the_reference_is_the_hosted_original():
+    assert vrpo_gpu.pack_hidden is pack_hidden
+    assert pack_hidden_reference is vrpo.pack_hidden and hidden_bits.pack_hidden_reference is vrpo.pack_hidden
