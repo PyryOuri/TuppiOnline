@@ -302,6 +302,7 @@ class Learner:
     def update(self, d: dict) -> dict:
         """The update of `tuppi_ai.vrpo.VRPO.iterate` on one batch of rollouts."""
         cfg, dev = self.cfg, self.dev
+        t_prep = time.perf_counter()
         n = len(d["action"])
         if n >= cfg.games_per_iter * 64:
             raise RuntimeError("trajectory buffer full; deals would be truncated")
@@ -316,6 +317,8 @@ class Learner:
         T = int(d["step"].max()) + 1
         index = torch.full((cfg.games_per_iter, T), -1, dtype=torch.long, device=dev)
         index[deal, torch.from_numpy(d["step"].astype(np.int64)).to(dev)] = torch.arange(n, device=dev)
+        # host-side preparation (pack_hidden, dtype casts, host-to-device copies): timing only
+        prep_s = round(time.perf_counter() - t_prep, 3)
 
         def batch(idx):
             x = _unpack(feat[idx], self.dim)
@@ -443,7 +446,7 @@ class Learner:
                 "mean_abs_delta": float(delta.abs().mean()) / SCALE, "adv_std": float(adv.std()) / SCALE,
                 "critic_ev": ev, "critic_mc_mse": mc_mse, "critic_mc_ev": mc_ev,
                 "choice_share": float(choice.float().mean()), "entropy": float(ent_sum) / n, "warmup": self.warm,
-                "logp_shift": logp_shift, **stats}
+                "logp_shift": logp_shift, "prep_s": prep_s, **stats}
 
     def _warmup_step(self, mc_mse: float) -> bool:
         """Records the critic's error on this batch; True if the actor trains in this iteration."""
