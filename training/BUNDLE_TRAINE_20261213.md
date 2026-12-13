@@ -21,22 +21,25 @@ Full plan about 5.9 A100 h (about 77-80 units at 13.1 units/h); both arms stoppi
 
 ## Fork and schedule
 
-- Source: `runs/bundle_20261129/p4/ckpt` at iteration 302 (`START = "p4"`), or
-  `runs/bundle_arch_20261201/vrpo_a0/ckpt` at iteration 414 (`START = "a0"`, only after the owner decides).
+- Source (default since 2026-12-13): `runs/bundle_arch_20261201/vrpo_a0/ckpt` at iteration 414 (`START = "a0"`). The
+  pre-registered A0-vs-P4 Nelli 1.9 duplicate ended A0_BETTER: +0.00092 [+0.00054, +0.00129] per base deal at 21,504
+  (audit_deliverables/tuppi_a0_vs_p4_20261213). `START = "p4"` forks `runs/bundle_20261129/p4/ckpt` at iteration 302.
+- Reference (the network every frozen checkpoint must beat; monitor, attempts, compare): the start network's tested
+  export, `runs/bundle_arch_20261201/vrpo_a0/best_actor.pt` (iteration 390, sha256 842999fd...), or P4 best for p4.
 - Kept: actor, critic, both optimizers, EMA, native/torch/CUDA/sampler RNGs, absolute iteration, the self-play seed
   (both arms continue the source's own deal stream), P4's critic recipe and environment (solver sooli, fast offer
   model, score-visit starts).
 - Reset per arm: counted-time clock (0), actor schedule origin, monitor best, guard, kill and health counters.
 - Actor: cosine 3e-6 -> 1e-6 over 2.5 counted hours (`lr_clock = counted_gpu_seconds`), no ramp, KL cap 0.01, EMA 0.995.
 - Monitor: every 25 iterations on its own clock (`eval_offset`), 2,048 base deals at 0-0, fixed seed, against
-  P4 best (`runs/bundle_20261129/p4/best_actor.pt`, the shipped Nelli network). Heuristic only.
+  the reference. Heuristic only.
 
 ## Pre-registered rules (13 December 2026, before any run)
 
 - **Horizons:** the live actor is frozen at 1.0, 1.75 and 2.5 counted hours (`horizons/actor_h*.pt`).
 - **Efficacy attempt** for each frozen checkpoint, fresh seeds (`ATTEMPT_SEED_BASE`, distinct per arm, horizon and
   mode): 32,768 match-weighted base deals (score visits) and 32,768 at 0-0, 8 games each, heuristic sooli, against
-  P4 best. Pass if the weighted z > z(0.025 / (arms x 3)) (2.638 for C0 + L), the 0-0 lower 95% bound > -0.0005 and
+  the reference. Pass if the weighted z > z(0.025 / (arms x 3)) (2.638 for C0 + L), the 0-0 lower 95% bound > -0.0005 and
   at least 50 nonzero deals.
 - **EARLY_STOP** (default on): an arm stops training at its first passing attempt. Off: both arms run 2.5 h.
 - **Kill:** after 1.0 counted h, two consecutive monitor means below -0.0010 -> the arm stops (`killed`).

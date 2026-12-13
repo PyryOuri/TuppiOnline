@@ -1,7 +1,8 @@
 """Resumable Colab runner for training step (e), first A100 session: arms C0 and L.
 
-Both arms fork the full VRPO training state of the start network (P4 at iteration 302 by default, or
-the architecture run's A0 at iteration 414 with --start a0): actor, privileged critic, both
+Both arms fork the full VRPO training state of the start network: the architecture run's A0 at iteration 414
+(default since 2026-12-13: the pre-registered A0-vs-P4 Nelli duplicate ended A0_BETTER, +0.00092 [+0.00054,
++0.00129] at 21,504 base deals), or P4 at iteration 302 with --start p4: actor, privileged critic, both
 optimizers, EMA, every RNG and the absolute iteration (so both arms continue P4's own self-play deal
 stream). Each arm gets its own counted-GPU-time origin and a new actor schedule (cosine 3e-6 -> 1e-6
 over 2.5 counted hours, the critic recipe unchanged). The arms differ only in the actor's advantage:
@@ -10,10 +11,10 @@ over 2.5 counted hours, the critic recipe unchanged). The arms differ only in th
 - L:  the actor's trace uses lambda 0.8 on rows of trick 5 and later, 0.95 before; the critic is unchanged;
 - lam (optional, off by default): lambda 0.8 for the actor on every row.
 
-The in-training monitor (every 25 iterations, a fixed 2,048-deal bank against P4 best) is a heuristic:
+The in-training monitor (every 25 iterations, a fixed 2,048-deal bank against the reference) is a heuristic:
 it drives the guard, the kill rule and the health checks, nothing else. Efficacy is decided only on
 fresh deals for frozen checkpoints: at fixed counted horizons (1.0, 1.75 and 2.5 h) the live actor is
-saved and tested against P4 best on new seeds (32,768 match-weighted base deals plus a 0-0 harm guard),
+saved and tested against the reference (the start network's tested export: A0 iteration 390, or P4 best) on new seeds (32,768 match-weighted base deals plus a 0-0 harm guard),
 with the one-sided 0.025 error split equally over every planned attempt (Bonferroni). With EARLY_STOP an
 arm stops training at its first passing attempt. `compare` then values every horizon checkpoint on one
 common fresh seed bank (paired L - C0 at common horizons) and nominates at most one checkpoint for the
@@ -57,6 +58,9 @@ ROOT = "runs/bundle_traine_20261213"
 P4_BEST_REL = "runs/bundle_20261129/p4/best_actor.pt"
 OFFER_REL = "offer/offer_model.pt"
 SOURCES = {"p4": ("runs/bundle_20261129/p4", 302), "a0": ("runs/bundle_arch_20261201/vrpo_a0", 414)}
+# The reference every frozen checkpoint must beat (monitor, attempts, compare): the start network's tested export.
+# a0: the arch run's selected actor (iteration 390, sha256 842999fd..., the network of the A0-vs-P4 duplicate).
+REFERENCES = {"p4": P4_BEST_REL, "a0": "runs/bundle_arch_20261201/vrpo_a0/best_actor.pt"}
 
 ARMS = {
     "c0": dict(lam_actor=-1.0, lam_actor_from_trick=0),
@@ -107,7 +111,7 @@ def describe(values: np.ndarray) -> dict:
 
 
 def attempt_verdict(weighted: dict, zero: dict, alpha: float) -> dict:
-    """Pre-registered efficacy rule for one frozen checkpoint against P4 best on fresh deals."""
+    """Pre-registered efficacy rule for one frozen checkpoint against the reference on fresh deals."""
     crit = z_critical(alpha)
     checks = dict(weighted_z=weighted["z"] > crit, zero_harm=zero["ci95"][0] > ZERO_HARM,
                   nonzero=weighted["nonzero"] >= MIN_NONZERO)
@@ -203,7 +207,7 @@ class TraineLearner(arch_bundle._BundledVRPOLearner):
 
 # --------------------------------------------------------------------------------- runner
 class TraineBundle:
-    def __init__(self, drive: Path, dev: torch.device, *, start: str = "p4", arms=DEFAULT_ARMS,
+    def __init__(self, drive: Path, dev: torch.device, *, start: str = "a0", arms=DEFAULT_ARMS,
                  early_stop: bool = True, offer_model: str = "", p4_best: Path | None = None,
                  source: Path | None = None, source_iteration: int | None = None, toy: bool = False,
                  save_minutes: float = SAVE_MINUTES, stop_flag: _StopFlag | None = None,
@@ -216,7 +220,7 @@ class TraineBundle:
         self.drive, self.dev, self.start, self.arms, self.early_stop = Path(drive), dev, start, arms, early_stop
         self.root = Path(root) if root is not None else self.drive / ROOT
         self.offer = offer_model
-        self.p4_best = Path(p4_best) if p4_best is not None else self.drive / P4_BEST_REL
+        self.p4_best = Path(p4_best) if p4_best is not None else self.drive / REFERENCES[start]   # the reference
         rel, it = SOURCES[start]
         self.source = Path(source) if source is not None else self.drive / rel
         self.source_iteration = source_iteration if source_iteration is not None else it
@@ -235,7 +239,7 @@ class TraineBundle:
             alpha_total=ALPHA_TOTAL, alpha_per_attempt=self.alpha, efficacy_n=self.n, zero_harm=ZERO_HARM,
             lr_actor=LR_ACTOR, lr_final=LR_FINAL, monitor_seed=MONITOR_SEED,
             attempt_seed_base=ATTEMPT_SEED_BASE, attribution_seed=ATTRIBUTION_SEED,
-            p4_best_sha256=sha256(self.p4_best), offer_sha256=sha256(self.offer) if self.offer else None,
+            reference=str(self.p4_best), p4_best_sha256=sha256(self.p4_best), offer_sha256=sha256(self.offer) if self.offer else None,
             arm_settings={a: ARMS[a] for a in self.arms})
 
     def ensure_manifest(self) -> dict:
@@ -298,7 +302,7 @@ class TraineBundle:
         elif inputs is None:
             raise ValueError(f"{out}: checkpoint without inputs.json; refusing to resume")
         if inputs["p4_best_sha256"] != sha256(self.p4_best):
-            raise ValueError("P4 best differs from the arm's saved inputs")
+            raise ValueError("the reference network differs from the arm's saved inputs")
         if inputs["offer_sha256"] != (sha256(self.offer) if self.offer else None):
             raise ValueError("offer model differs from the arm's saved inputs")
         if inputs["gpu_name"] != _gpu_name(self.dev) and not self.allow_other_gpu:
@@ -350,7 +354,7 @@ class TraineBundle:
                 return None
             vals[mode] = describe(v)
         verdict = attempt_verdict(vals["weighted"], vals["zero"], self.alpha)
-        res = dict(arm=arm, horizon_hours=h, actor_sha256=sha256(actor), opponent="P4 best",
+        res = dict(arm=arm, horizon_hours=h, actor_sha256=sha256(actor), opponent=f"reference ({self.start} export)",
                    seeds={m: attempt_seed(arm, h_index, m) for m in ("weighted", "zero")}, **vals, **verdict)
         write_json(res_path, res)
         print(f"[{arm}] efficacy attempt at {h} h: weighted {vals['weighted']['mean']:+.5f} "
@@ -495,7 +499,7 @@ class TraineBundle:
         chosen = nominate(per)
         res = dict(complete=True, checkpoints=per, contrasts=contrasts, nominated=chosen,
                    rule=("Nominated for the Mac product test: among horizon checkpoints whose own fresh efficacy "
-                         "attempt passed, the highest match-weighted mean against P4 best on the common "
+                         "attempt passed, the highest match-weighted mean against the reference on the common "
                          "attribution deals (ties: later horizon, then c0, l, lam). None passed: no candidate."))
         write_json(out / "result.json", res)
         return res
@@ -670,7 +674,7 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("part", choices=("smoke", "calibrate", "vrpo_c0", "vrpo_l", "vrpo_lam", "compare", "summary"))
     p.add_argument("--drive", required=True, type=Path, help="the tuppi_training directory")
-    p.add_argument("--start", choices=sorted(SOURCES), default="p4")
+    p.add_argument("--start", choices=sorted(SOURCES), default="a0")
     p.add_argument("--arms", default=",".join(DEFAULT_ARMS))
     p.add_argument("--no-early-stop", action="store_true")
     p.add_argument("--offer-model", default=None)
