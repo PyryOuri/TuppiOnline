@@ -7,8 +7,32 @@
 #include <string.h>
 
 #include "tuppi_core.h"
+#include "tuppi_prof.h"
+#include "tuppi_hot.h"
 
 typedef uint64_t u64;
+#ifdef TC_SPEED_PROF
+double tc_sp_s[SPT_NTAGS][SPC_N];
+long tc_sp_k[SPT_NTAGS][SPK_N];
+int tc_sp_tag, tc_sp_net;
+// Research profile (tools/speedcore): copies the tables (tags x components, tags x counters) and resets them.
+int tc_speed_prof(double *s, long *k, int reset) {
+  if (s) memcpy(s, tc_sp_s, sizeof tc_sp_s);
+  if (k) memcpy(k, tc_sp_k, sizeof tc_sp_k);
+  if (reset) { memset(tc_sp_s, 0, sizeof tc_sp_s); memset(tc_sp_k, 0, sizeof tc_sp_k); }
+  return SPT_NTAGS * 1000000 + SPC_N * 1000 + SPK_N;
+}
+// Flat-payoff maps of the current trick-play search (C4 counter only).
+static const float (*sp_flat_maps)[2][14];
+static int sp_flat(const TcDeal *d) {
+  if (!sp_flat_maps || d->phase != TC_PH_PLAY) return 0;
+  const int decl = d->contract == TC_RAMI ? (d->declarer & 1) : 0, base = d->team_tricks[0];
+  const int remaining = 13 - (d->n_played >> 2);
+  const float *p = sp_flat_maps[d->contract][decl];
+  for (int i = 1; i <= remaining; i++) if (p[base + i] != p[base]) return 0;
+  return 1;
+}
+#endif
 
 typedef struct {
   TcDeal d;
@@ -391,21 +415,37 @@ static int pi_return(const TcDeal *d, uint64_t *rng) {
 // per-thread).
 static void resolve_sooli(TcEnv *e, int i, uint64_t *rng, double *total) {
   TcDeal *d = &e->g[i].d;
+  HOT_CNT(HK_RES_GAMES, 1);
   while (d->phase == TC_PH_SOOLI_OFFER || d->phase == TC_PH_SOOLI_GIVE || d->phase == TC_PH_SOOLI_RETURN) {
+#ifdef TC_HOT_PROF
+    const int hph = d->phase;
+    HOT_T(hr0);
+#endif
     TcObs ob;
     tc_observe(d, d->cur, &ob);
     int a = d->phase == TC_PH_SOOLI_RETURN && e->sooli_return_pi ? pi_return(d, rng) : tc_sooli_policy(&ob, rng);
+#ifdef TC_HOT_PROF
+    const int hc = hph == TC_PH_SOOLI_OFFER ? HS_RES_OFFER : hph == TC_PH_SOOLI_GIVE ? HS_RES_GIVE : HS_RES_RETURN;
+    HOT_ADD(hc, hr0);
+    HOT_CNT(hph == TC_PH_SOOLI_OFFER ? HK_RES_OFFERS : hph == TC_PH_SOOLI_GIVE ? HK_RES_GIVES : HK_RES_RETURNS, 1);
+#endif
     if (tc_apply(d, a) != 0) { d->phase = TC_PH_DONE; return; }
   }
   if (d->phase == TC_PH_SOOLI_PLAY) {
     if (e->sooli_play_heur) {
+      HOT_T(hp0);
+      HOT_CNT(HK_RES_PLAYS, 1);
       while (d->phase == TC_PH_SOOLI_PLAY) {
         TcObs ob;
         tc_observe(d, d->cur, &ob);
+        HOT_CNT(HK_RES_PLAYMOVES, 1);
         if (tc_apply(d, tc_sooli_policy(&ob, rng)) != 0) { d->phase = TC_PH_DONE; return; }
       }
+      HOT_ADD(HS_RES_PLAY, hp0);
     } else {
+      HOT_T(hf0);
       tc_sooli_finish(d);
+      HOT_ADD(HS_RES_FINISH, hf0);
     }
     record_if_done(e, i, total);
   }
@@ -610,7 +650,7 @@ static void tail_chunk(void *argument, size_t c) {
   }
 }
 
-typedef struct { TcEnv *e; const TcMlp *m; const int *idx; int live, chunk, enc, dim; double *total; } RolloutWork;
+typedef struct { TcEnv *e; const TcMlp *m; const int *idx; int live, chunk, enc, dim, pad; double *total; } RolloutWork;
 static void rollout_step(void *argument, size_t c) {
   const RolloutWork *w = argument;
   TcEnv *e = w->e;
@@ -618,11 +658,12 @@ static void rollout_step(void *argument, size_t c) {
   const int *idx = w->idx, enc = w->enc, dim = w->dim;
   double *total = w->total;
   int lo = (int)c * w->chunk, hi = lo + w->chunk < w->live ? lo + w->chunk : w->live, rows = hi - lo;
-  uint8_t *feat = malloc((size_t)rows * dim);
-  float *q = malloc(sizeof(float) * (size_t)rows * TC_NUM_ACTIONS);
+  uint8_t *feat = malloc((size_t)(rows < 2 ? 2 : rows) * dim);
+  float *q = malloc(sizeof(float) * (size_t)(rows < 2 ? 2 : rows) * TC_NUM_ACTIONS);
   int legal_ids[rows][TC_NUM_ACTIONS], legal_count[rows], feature_slot[rows], nforced = 0, network_rows = 0;
   const int compact = e->exact_speed && !e->team_net && !e->inc_on;
   TcObs ob;
+  SP_T(sp_enc);
   for (int r = 0; r < rows; r++) {
     TcDeal *d = &e->g[idx[lo + r]].d;
     legal_count[r] = tc_legal(d, legal_ids[r]);
@@ -634,6 +675,13 @@ static void rollout_step(void *argument, size_t c) {
       tc_encode_v(&ob, feat + (size_t)feature_slot[r] * dim, enc);
     }
   }
+  SP_ADD(SPC_ENC, sp_enc);
+  SP_CNT(SPK_NETROWS, rows - nforced); SP_CNT(SPK_FORCED, nforced);
+#ifdef TC_SPEED_PROF
+  for (int r = 0; r < rows; r++)
+    if (sp_flat(&e->g[idx[lo + r]].d)) SP_CNT(legal_count[r] == 1 ? SPK_FLATFORCED : SPK_FLATROWS, 1);
+#endif
+  SP_NET(2);
   if (!e->exact_speed || nforced < rows) {
     if (e->team_net && e->team_side >= 0) {
       // Rows of the searching team's seats go to team_net, the rest to m.
@@ -655,10 +703,15 @@ static void rollout_step(void *argument, size_t c) {
       }
       free(ft); free(fo); free(qt); free(qo); free(which);
     } else {
-      if (compact) tc_mlp_forward(m, feat, network_rows, q);
+      if (compact && network_rows == 1 && w->pad) {  // see play_out's flat retirement
+        memcpy(feat + dim, feat, (size_t)dim);
+        tc_mlp_forward(m, feat, 2, q);
+      } else if (compact) tc_mlp_forward(m, feat, network_rows, q);
       else forward_games(e, m, idx + lo, rows, feat, dim, q);
     }
   }
+  SP_NET(0);
+  SP_T(sp_apply);
   for (int r = 0; r < rows; r++) {
     int i = idx[lo + r];
     TcDeal *d = &e->g[i].d;
@@ -673,6 +726,7 @@ static void rollout_step(void *argument, size_t c) {
     tc_apply(d, best);
     record_if_done(e, i, total);
   }
+  SP_ADD(SPC_APPLY, sp_apply);
   free(feat);
   free(q);
 }
@@ -681,10 +735,27 @@ static void rollout_step(void *argument, size_t c) {
 // the search's rollouts do: sooli phases by the heuristics (resolved in
 // parallel from one draw of rng), the solver tail for the last dd_left tricks,
 // everything else greedily by the network. Deal results go to total[] (team 0).
+//
+// Flat retirement (speed work 2026-12-11, code audit C4; `flat`: the search's reward_maps, or NULL): a trick-play
+// game whose deal result no longer depends on the tricks still to come (every count team 0 can end with gives the
+// same equity change) gets that value now, the one record_if_done would add at its end, and leaves the play-outs.
+// Its value is exact; the other games' network batches change, which keeps every move only where a row's network
+// output does not depend on its batch (portable/WASM; Accelerate for two or more rows: once a game has retired, a
+// chunk with one network row runs as two). Not used with OpenBLAS (search_core passes NULL in --blas builds).
 static void play_out(TcEnv *e, const TcMlp *m, int n, int dd_left, uint64_t *rng, double *total, int *idx,
-                     const Leaf *leaf, Capture *cap, const float (*buckets)[2][14]) {
+                     const Leaf *leaf, Capture *cap, const float (*buckets)[2][14], const float (*flat)[2][14]) {
   // Certified rows have an abstract utility, not a fabricated terminal deal.
-  uint8_t *utility_done = buckets ? calloc((size_t)n, 1) : NULL;
+  SP_T(sp_po);
+  uint8_t *utility_done = buckets || flat ? calloc((size_t)n, 1) : NULL;
+  // flat_span[c][d][b]: how many more team-0 tricks after b keep the payoff of b (contract c, declarer parity d).
+  int8_t flat_span[2][2][14];
+  int retired = 0;
+  if (flat)
+    for (int c = 0; c < 2; c++) for (int dl = 0; dl < 2; dl++) for (int b = 0; b < 14; b++) {
+      int r = 0;
+      while (b + r + 1 < 14 && flat[c][dl][b + r + 1] == flat[c][dl][b]) r++;
+      flat_span[c][dl][b] = (int8_t)r;
+    }
   const int enc = tc_mlp_encoder(m), dim = tc_feature_dim_v(enc);
   inc_reset(e, n);
   for (;;) {
@@ -716,9 +787,21 @@ static void play_out(TcEnv *e, const TcMlp *m, int n, int dd_left, uint64_t *rng
     for (int i = 0; i < n; i++)
       if (e->g[i].d.phase >= TC_PH_SOOLI_OFFER) idx[ns++] = i;
     if (ns) {
+      SP_T(sp_so);
       SooliWork work = {e, idx, splitmix(rng), total};
       tc_parallel_for((size_t)ns, sooli_game, &work);
+      SP_ADD(SPC_SOOLI, sp_so);
     }
+    if (flat)
+      for (int i = 0; i < n; i++) {
+        const TcDeal *d = &e->g[i].d;
+        if (utility_done[i] || d->phase != TC_PH_PLAY) continue;
+        const int decl = d->contract == TC_RAMI ? (d->declarer & 1) : 0, base = d->team_tricks[0];
+        if (13 - (d->n_played >> 2) > flat_span[d->contract][decl][base]) continue;
+        total[i] += (double)flat[d->contract][decl][base];
+        utility_done[i] = 1;
+        retired = 1;
+      }
     if (dd_left > 0) {
       int todo = 0;
       for (int i = 0; i < n; i++) {
@@ -727,17 +810,20 @@ static void play_out(TcEnv *e, const TcMlp *m, int n, int dd_left, uint64_t *rng
           idx[todo++] = i;
       }
       if (todo) {
+        SP_T(sp_tail);
         TailWork work = {e, idx, todo, buckets, utility_done, total};
         tc_parallel_for((size_t)(todo + 31) / 32, tail_chunk, &work);
+        SP_ADD(SPC_TAIL, sp_tail);
       }
     }
     int live = 0;
     for (int i = 0; i < n; i++) if ((!utility_done || !utility_done[i]) && e->g[i].d.phase != TC_PH_DONE) idx[live++] = i;
     if (!live) break;
-    RolloutWork work = {e, m, idx, live, e->exact_speed ? 128 : rollout_chunk, enc, dim, total};
+    RolloutWork work = {e, m, idx, live, e->exact_speed ? 128 : rollout_chunk, enc, dim, retired, total};
     tc_parallel_for((size_t)(live + work.chunk - 1) / work.chunk, rollout_step, &work);
   }
   free(utility_done);
+  SP_ADD(SPC_PLAYOUT, sp_po);
 }
 
 // ------------------------------------------------------ play inference
@@ -853,14 +939,18 @@ static void belief_score_lane(const void *argument, int lane, int lanes) {
       int rows = 0;
       for (int i = first; i < last; i++) {
         if (logw[i] < -1e299) continue;
+        SP_T(sp_rp);
         int r = tc_history_rows(&cand[i], pseats, enc, MAXR, feat + (size_t)rows * dim,
                                 mask + (size_t)rows * TC_NUM_ACTIONS, act + rows);
+        SP_ADD(SPC_REPLAY, sp_rp);
         work->block_replays[b]++;
         if (r < 0) { logw[i] = -1e300; continue; }  // the history cannot be replayed in this world
         for (int j = 0; j < r; j++) owner[rows + j] = i;
         rows += r;
       }
+      SP_NET(1);
       if (rows) tc_mlp_forward(net, feat, rows, q);
+      SP_NET(0);
       work->block_rows[b] += rows;
       for (int r = 0; r < rows; r++)
         logw[owner[r]] += row_factor(q + (size_t)r * TC_NUM_ACTIONS, mask + (size_t)r * TC_NUM_ACTIONS,
@@ -910,6 +1000,8 @@ void tc_set_belief_keys(int on) { belief_keys = on != 0; }
 typedef struct {
   const TcMlp *net;
   int enc, dim, nkeys, kblocks, scored;
+  const int *todo;           // the keys to score (NULL: all, in order) and how many
+  int ntodo, pad;            // pad: a one-row network call runs as two rows (the key cache's subsets)
   const TcDeal *cand;
   const int *rep;            // the key's first candidate
   const uint8_t *seat;       // the key's seat
@@ -927,20 +1019,28 @@ static void key_score_lane(const void *argument, int lane, int lanes) {
   int32_t *act = malloc(sizeof(int32_t) * (size_t)cap), *owner = malloc(sizeof(int32_t) * (size_t)cap);
   float *q = malloc(sizeof(float) * (size_t)cap * TC_NUM_ACTIONS);
   for (int b = lane; b < work->kblocks; b += lanes) {
-    const int first = b * KEY_BLOCK, last = first + KEY_BLOCK < work->nkeys ? first + KEY_BLOCK : work->nkeys;
+    const int first = b * KEY_BLOCK, last = first + KEY_BLOCK < work->ntodo ? first + KEY_BLOCK : work->ntodo;
     int rows = 0;
-    for (int k = first; k < last; k++) {
+    for (int t = first; t < last; t++) {
+      const int k = work->todo ? work->todo[t] : t;
       // An unscored seat (the partner unless every seat is read) is only checked.
       const int s = work->seat[k], emit = work->scored >> s & 1;
+      SP_T(sp_rp);
       int r = tc_history_rows_when(&work->cand[work->rep[k]], emit << s, work->enc, KEY_ROWS + 1,
                                    feat + (size_t)rows * dim, mask + (size_t)rows * TC_NUM_ACTIONS, act + rows,
                                    when + rows);
+      SP_ADD(SPC_REPLAY, sp_rp);
       if (r < 0 || r > KEY_ROWS) { work->nrows[k] = -1; continue; }
       work->nrows[k] = r;
       for (int j = 0; j < r; j++) owner[rows + j] = k;
       rows += r;
     }
-    if (rows) tc_mlp_forward(work->net, feat, rows, q);
+    SP_NET(1);
+    if (rows == 1 && work->pad) {  // as in a block of two or more rows (Accelerate's one-row kernel rounds otherwise)
+      memcpy(feat + dim, feat, (size_t)dim);
+      tc_mlp_forward(work->net, feat, 2, q);
+    } else if (rows) tc_mlp_forward(work->net, feat, rows, q);
+    SP_NET(0);
     work->block_rows[b] = rows;
     for (int r = 0, j = 0; r < rows; r++) {
       const int k = owner[r], s = work->seat[k];
@@ -951,6 +1051,37 @@ static void key_score_lane(const void *argument, int lane, int lanes) {
     }
   }
   free(feat); free(mask); free(when); free(act); free(owner); free(q);
+}
+
+// Key cache (speed work 2026-12-11, code audit G4; exact given row-independent network outputs). Mode 7's W256
+// recheck scores the play-inference keys of 1,024 candidates; the first 256 are choose_sym's own candidates (the
+// same cursor), and about a quarter of its distinct (seat, hand) keys were already scored by choose_sym's search.
+// A key's rows, their history indices and log factors depend only on the seat, its hand, the observation and the
+// environment's play-inference settings, so tc_key_cache(1) records them in the next key-scored searches
+// (each starts the table afresh), 2 uses them (only keys not in the table go through the network, in blocks of the
+// same size; a block that would be a single row is run as two), 3 holds the table, 0 clears it. The caller keeps
+// recording and use within one decision (one observation, one environment). The scores equal the uncached ones
+// exactly where every network row's output does not depend on the batch around it: the portable/WASM kernels,
+// Accelerate in batches of two or more rows (tuppi_speed_differential_20261014). Not with OpenBLAS (hosted
+// --blas builds): there tc_key_cache is a no-op.
+enum { KC_OFF = 0, KC_RECORD = 1, KC_USE = 2, KC_HOLD = 3, KC_BITS = 12 };
+typedef struct { uint64_t key; int nrows; uint8_t when[KEY_ROWS]; double factor[KEY_ROWS]; } KcEntry;
+static KcEntry kc_table[1 << KC_BITS];
+static uint8_t kc_used[1 << KC_BITS];
+static int kc_mode, kc_count;
+void tc_key_cache(int mode) {
+#if defined(TC_HOSTED_BLAS)
+  (void)mode;
+#else
+  if (mode == KC_OFF || mode == KC_RECORD) { memset(kc_used, 0, sizeof kc_used); kc_count = 0; }
+  kc_mode = mode >= KC_OFF && mode <= KC_HOLD ? mode : KC_OFF;
+#endif
+}
+static inline size_t kc_slot(uint64_t key) { return (size_t)((key * 0x9E3779B97F4A7C15ULL) >> (64 - KC_BITS)); }
+static const KcEntry *kc_find(uint64_t key) {
+  for (size_t x = kc_slot(key); kc_used[x]; x = (x + 1) & ((1 << KC_BITS) - 1))
+    if (kc_table[x].key == key) return &kc_table[x];
+  return NULL;
 }
 
 // Fills logw as belief_score_lane would (callers pass it zeroed) and returns 0,
@@ -986,8 +1117,8 @@ static int belief_score_keys(const TcMlp *net, int M, int enc, int dim, int obse
   }
   free(slot_hand); free(slot_key);
   int ok = (long)nscored * 16 <= (long)__builtin_popcount((unsigned)scored) * M * 15;
-  const int kblocks = (nkeys + KEY_BLOCK - 1) / KEY_BLOCK;
-  int *nrows = NULL;
+  int kblocks = (nkeys + KEY_BLOCK - 1) / KEY_BLOCK;
+  int *nrows = NULL, *todo = NULL, ntodo = nkeys;
   uint8_t *when = NULL;
   double *factor = NULL;
   long *block_rows = NULL;
@@ -995,11 +1126,42 @@ static int belief_score_keys(const TcMlp *net, int M, int enc, int dim, int obse
     nrows = malloc(sizeof(int) * (size_t)nkeys);
     when = malloc((size_t)nkeys * KEY_ROWS);
     factor = malloc(sizeof(double) * (size_t)nkeys * KEY_ROWS);
-    block_rows = calloc((size_t)kblocks, sizeof(long));
-    const KeyWork work = {net, enc, dim, nkeys, kblocks, scored, cand, rep, kseat, inv_t, eps,
-                          nrows, when, factor, block_rows};
-    run_lanes(key_score_lane, &work, belief_lanes < kblocks ? belief_lanes : kblocks);
+    SP_CNT(SPK_KPATH, 1); SP_CNT(SPK_KPATHKEYS, nkeys);
+    if (kc_mode == KC_USE && kc_count > 0) {
+      SP_CNT(SPK_KCUSE, 1);
+      todo = malloc(sizeof(int) * (size_t)nkeys);
+      ntodo = 0;
+      for (int k = 0; k < nkeys; k++) {
+        const KcEntry *c = kc_find(cand[rep[k]].hand[kseat[k]] << 2 | kseat[k]);
+        if (!c) { todo[ntodo++] = k; continue; }
+        nrows[k] = c->nrows;
+        memcpy(when + (size_t)k * KEY_ROWS, c->when, KEY_ROWS);
+        memcpy(factor + (size_t)k * KEY_ROWS, c->factor, sizeof(double) * KEY_ROWS);
+      }
+      kblocks = (ntodo + KEY_BLOCK - 1) / KEY_BLOCK;
+      SP_CNT(SPK_KCHIT, nkeys - ntodo);
+    }
+    block_rows = calloc((size_t)(kblocks ? kblocks : 1), sizeof(long));
+    const KeyWork work = {net, enc, dim, nkeys, kblocks, scored, todo, ntodo, todo != NULL, cand, rep, kseat, inv_t,
+                          eps, nrows, when, factor, block_rows};
+    if (kblocks) run_lanes(key_score_lane, &work, belief_lanes < kblocks ? belief_lanes : kblocks);
     for (int k = 0; k < nkeys; k++) ok &= nrows[k] >= 0;
+  }
+  if (ok && kc_mode == KC_RECORD) {
+    memset(kc_used, 0, sizeof kc_used);
+    kc_count = 0;
+    if (2 * nkeys <= (1 << KC_BITS)) {
+      for (int k = 0; k < nkeys; k++) {
+        const uint64_t key = cand[rep[k]].hand[kseat[k]] << 2 | kseat[k];
+        size_t x = kc_slot(key);
+        while (kc_used[x]) x = (x + 1) & ((1 << KC_BITS) - 1);
+        kc_used[x] = 1;
+        kc_table[x].key = key; kc_table[x].nrows = nrows[k];
+        memcpy(kc_table[x].when, when + (size_t)k * KEY_ROWS, KEY_ROWS);
+        memcpy(kc_table[x].factor, factor + (size_t)k * KEY_ROWS, sizeof(double) * KEY_ROWS);
+      }
+      kc_count = nkeys;
+    }
   }
   if (ok) {
     long rows_plain = 0;
@@ -1026,8 +1188,41 @@ static int belief_score_keys(const TcMlp *net, int M, int enc, int dim, int obse
     prof_c[BC_REPLAYS] += nkeys;
     prof_c[BC_KEY_SEARCHES]++;
   }
-  free(cand_key); free(rep); free(kseat); free(nrows); free(when); free(factor); free(block_rows);
+  free(cand_key); free(rep); free(kseat); free(nrows); free(when); free(factor); free(block_rows); free(todo);
   return ok ? 0 : -1;
+}
+
+// Log-weight reuse (speed work 2026-12-11, code audit G4). A candidate's log-weight depends only on the candidate,
+// the observation and the play-inference settings. Mode 7's W256 recheck draws 1,024 candidates from the cursor
+// choose_sym's search started at, so its first 256 are choose_sym's candidates. tc_keep_log_weights(buf, hands,
+// cap): the next searches keep their candidates' log-weights and hands (when at most cap); tc_kept_log_weights() =
+// how many the last one kept (-1: none); NULL stops keeping. tc_give_log_weights(lw, hands, n): the next searches
+// whose first n candidates have these hands take these log-weights and score only the rest (n a multiple of 32);
+// else they score all; NULL stops. Exact where a candidate's log-weight
+// does not depend on the network batch around its rows: when both searches score on the plain path the batches
+// are the same (blocks of 32 candidates; 256 is a multiple), and otherwise the keys and the plain path agree with
+// row-independent kernels (portable/WASM; Accelerate for two or more rows). Off with OpenBLAS (--blas builds).
+static double *lw_keep;
+static uint64_t (*lw_keep_hands)[4];
+static int lw_keep_cap, lw_keep_count = -1;
+static const double *lw_given;
+static const uint64_t (*lw_given_hands)[4];
+static int lw_given_n;
+void tc_keep_log_weights(double *buf, uint64_t (*hands)[4], int cap) {
+#if defined(TC_HOSTED_BLAS)
+  (void)buf; (void)hands; (void)cap;
+#else
+  lw_keep = buf && hands && cap > 0 ? buf : NULL; lw_keep_hands = hands; lw_keep_cap = cap;
+  if (lw_keep) lw_keep_count = -1;
+#endif
+}
+int tc_kept_log_weights(void) { return lw_keep_count; }
+void tc_give_log_weights(const double *lw, const uint64_t (*hands)[4], int n) {
+#if defined(TC_HOSTED_BLAS)
+  (void)lw; (void)hands; (void)n;
+#else
+  lw_given = lw && hands && n > 0 ? lw : NULL; lw_given_hands = hands; lw_given_n = n;
+#endif
 }
 
 // Draws the M = w * mult candidates into cand and their log-weights into logw
@@ -1045,20 +1240,62 @@ static int belief_draw_score(const TcEnv *e, const TcObs *o, int w, uint64_t *rn
   // (Plain variables: the parallel block cannot capture arrays.)
   const int bot_seats = people ? seats & ~people : seats;
   const double h_inv_t = e->belief_h_inv_t, h_eps = e->belief_h_eps;
+  SP_T(sp_dr);
   double t0 = now_s();
   for (int i = 0; i < M; i++)
     if (tc_sample_world_sooli(o, rng, &cand[i], e->sooli_belief, e->sooli_lambda) != 0) return -1;
   double t1 = now_s(); prof_s[0] += t1 - t0;
+  SP_ADD(SPC_DRAW, sp_dr);
+  SP_T(sp_bs);
+#ifdef TC_SPEED_PROF
+  {  // G4 measurement: (seat, hand) keys of the other seats shared with the last choose_sym search
+    enum { HB = 14 };
+    static uint64_t prev_hand[1 << HB]; static uint8_t prev_used[1 << HB]; static uint32_t prev_gen = 1;
+    static uint32_t gen_of[1 << HB];
+    static uint64_t cur_hand[1 << HB]; static uint32_t cur_gen[1 << HB]; static uint32_t cgen = 1;
+    const int sym = tc_sp_tag == SPT_SYM1 || tc_sp_tag == SPT_SYM2 || tc_sp_tag == SPT_SYM3;
+    if (sym) prev_gen++;
+    cgen++;
+    for (int i = 0; i < M; i++) for (int s = 0; s < 4; s++) {
+      if (s == o->seat) continue;
+      const uint64_t key = cand[i].hand[s] * 4 + (uint64_t)s, h = (key * 0x9E3779B97F4A7C15ULL) >> (64 - HB);
+      if (sym) {
+        size_t x = h;
+        while (gen_of[x] == prev_gen && prev_hand[x] != key) x = (x + 1) & ((1 << HB) - 1);
+        gen_of[x] = prev_gen; prev_hand[x] = key; prev_used[x] = 1;
+      } else if (tc_sp_tag == SPT_W256) {
+        size_t x = h;
+        while (cur_gen[x] == cgen && cur_hand[x] != key) x = (x + 1) & ((1 << HB) - 1);
+        if (cur_gen[x] == cgen) continue;  // already counted in this search
+        cur_gen[x] = cgen; cur_hand[x] = key;
+        SP_CNT(SPK_KEYS, 1);
+        size_t y = h;
+        while (gen_of[y] == prev_gen && prev_hand[y] != key) y = (y + 1) & ((1 << HB) - 1);
+        if (gen_of[y] == prev_gen) SP_CNT(SPK_KEYHITS, 1);
+      }
+    }
+  }
+#endif
   const double seat_inv_t[4] = {(people & 1) ? h_inv_t : inv_t, (people & 2) ? h_inv_t : inv_t,
                                  (people & 4) ? h_inv_t : inv_t, (people & 8) ? h_inv_t : inv_t};
   const double seat_eps[4] = {(people & 1) ? h_eps : eps, (people & 2) ? h_eps : eps,
                               (people & 4) ? h_eps : eps, (people & 8) ? h_eps : eps};
-  if (!belief_keys ||
-      belief_score_keys(net, M, enc, dim, o->seat, bot_seats, people, npass, seat_inv_t, seat_eps, cand, logw)) {
-    const int blocks = (M + BLOCK - 1) / BLOCK, lanes = belief_lanes < blocks ? belief_lanes : blocks;
+  // Given log-weights for the first M0 candidates (a multiple of BLOCK; see tc_give_log_weights).
+  int M0 = 0;
+  if (lw_given && lw_given_n <= M && lw_given_n % BLOCK == 0) {
+    M0 = lw_given_n;
+    for (int i = 0; i < M0 && M0; i++)
+      for (int s = 0; s < 4; s++) if (cand[i].hand[s] != lw_given_hands[i][s]) { M0 = 0; break; }
+    if (M0) memcpy(logw, lw_given, sizeof(double) * (size_t)M0);
+  }
+  const int Ms = M - M0;
+  if (Ms > 0 && (!belief_keys ||
+      belief_score_keys(net, Ms, enc, dim, o->seat, bot_seats, people, npass, seat_inv_t, seat_eps, cand + M0,
+                        logw + M0))) {
+    const int blocks = (Ms + BLOCK - 1) / BLOCK, lanes = belief_lanes < blocks ? belief_lanes : blocks;
     long *block_counts = calloc((size_t)blocks * 2, sizeof(long));
-    const BeliefWork work = {net, M, enc, dim, blocks, bot_seats, people, npass,
-                             inv_t, eps, h_inv_t, h_eps, cand, logw, block_counts, block_counts + blocks};
+    const BeliefWork work = {net, Ms, enc, dim, blocks, bot_seats, people, npass,
+                             inv_t, eps, h_inv_t, h_eps, cand + M0, logw + M0, block_counts, block_counts + blocks};
     run_lanes(belief_score_lane, &work, lanes);
     for (int b = 0; b < blocks; b++) {
       prof_c[BC_ROWS] += block_counts[b]; prof_c[BC_ROWS_PLAIN] += block_counts[b];
@@ -1066,7 +1303,14 @@ static int belief_draw_score(const TcEnv *e, const TcObs *o, int w, uint64_t *rn
     }
     free(block_counts);
   }
+  SP_CNT(SPK_BROWS, M0);
+  if (lw_keep && M <= lw_keep_cap) {
+    memcpy(lw_keep, logw, sizeof(double) * (size_t)M);
+    for (int i = 0; i < M; i++) for (int s = 0; s < 4; s++) lw_keep_hands[i][s] = cand[i].hand[s];
+    lw_keep_count = M;
+  }
   prof_s[1] += now_s() - t1;
+  SP_ADD(SPC_BSCORE, sp_bs);
   prof_c[BC_CANDIDATES] += M; prof_c[BC_SEARCHES]++;
   for (int i = 0; i < M; i++) prof_c[BC_FAILED] += logw[i] < -1e299;
   return 0;
@@ -1085,6 +1329,7 @@ static int belief_worlds(const TcEnv *e, const TcObs *o, int w, uint64_t *rng, T
   TcDeal *cand = malloc(sizeof(TcDeal) * (size_t)M);
   double *logw = calloc((size_t)M, sizeof(double));
   if (belief_draw_score(e, o, w, rng, cand, logw) != 0) { free(cand); free(logw); return -1; }
+  SP_T(sp_rs);
   double t2 = now_s();
   double top = -1e300, total = 0.0;
   for (int i = 0; i < M; i++) if (logw[i] > top) top = logw[i];
@@ -1101,6 +1346,7 @@ static int belief_worlds(const TcEnv *e, const TcObs *o, int w, uint64_t *rng, T
   }
   free(cand); free(logw);
   prof_s[2] += now_s() - t2;
+  SP_ADD(SPC_RESAMPLE, sp_rs);
   return 0;
 }
 
@@ -1124,9 +1370,147 @@ int tc_search_worlds(TcEnv *e, const TcObs *o, int w, uint64_t *rng, TcDeal *out
 // (tb_configure), where the kernel is row-independent and it is exact.
 static int dedup_worlds = 0;
 void tc_set_dedup_worlds(int on) { dedup_worlds = on != 0; }
+int tc_get_dedup_worlds(void) { return dedup_worlds; }
+
+// Coach analysis (tb_analyse, 10 December 2026; off unless set): the next searches copy the
+// first `cap` worlds they draw (after play-inference resampling, before repeated-world reuse)
+// into buf, in drawn order. Never changes a search. NULL turns it off.
+static TcDeal *capture_buf;
+static int capture_cap;
+void tc_set_world_capture(TcDeal *buf, int cap) { capture_buf = cap > 0 ? buf : NULL; capture_cap = buf ? cap : 0; }
+
+// Coach analysis: every search setting of src (encoder, equity, options, sooli, play inference,
+// people, exact speed, rollout roles, value leaf) on dst, which keeps its own game slots. The
+// slots' contents never carry from one search to the next (search_core overwrites them), so dst
+// searches exactly as src would with as many slots. -1 if src keeps incremental buffers.
+int tc_env_copy_settings(TcEnv *dst, const TcEnv *src) {
+  if (!dst || !src || src->inc_on || dst->inc_on) return -1;
+  const int n = dst->n;
+  TcGame *g = dst->g;
+  *dst = *src;
+  dst->n = n; dst->g = g;
+  dst->inc_acc = NULL; dst->inc_list = NULL; dst->inc_len = NULL; dst->inc_on = 0; dst->inc_width = 0;
+  return 0;
+}
+#ifdef TC_DEDUP_COUNT
+// Measurement only (dedup check 2026-12-10, research build libtuppi_count.dylib): per trick (0-12) of trick-play
+// searches with play inference, the searches, the drawn worlds and the distinct resampled candidates among them
+// (src is non-decreasing: systematic resampling). Counted with reuse on or off; never changes a value.
+static unsigned long long dd_count[3][13];
+void tc_dedup_counts(unsigned long long *out) { memcpy(out, dd_count, sizeof(dd_count)); }
+void tc_dedup_counts_reset(void) { memset(dd_count, 0, sizeof(dd_count)); }
+#endif
+// ------------------------------------------------- exact search short-cuts
+// Speed work 2026-12-11 (audit_deliverables/tuppi_speed_20261211/core; code audit C4 and G4). Both keep every
+// value, every per-world value and the rng cursor bit for bit, on every backend: neither changes a network batch.
+//
+// Flat root (C4). In trick play the deal always runs to 52 cards, and team 0 ends with between the tricks it has
+// now and those plus the tricks not yet completed. When the deal's equity change (reward_maps: the same float
+// expression record_if_done evaluates) is the same for every such count, every play-out of every candidate in
+// every world ends with that one value, so the search needs no play-outs and no play-inference scores. Its draws
+// still advance rng exactly as the full search's do: the w (or w * mult) candidate worlds in order, then the
+// resampling's one uniform; a draw that fails returns -1 as before. Not with value leaves (they stop play-outs
+// early) or when the coach captures worlds (tc_set_world_capture), and only for legal candidates (an illegal
+// one gives -3 on the full path).
+static int obs_team0_tricks(const TcObs *o) {
+  int t0 = 0;
+  for (int t = 0; t + 4 <= o->n_played; t += 4) {
+    int led = o->play_card[t] / 13, best = t;
+    for (int i = t + 1; i < t + 4; i++)
+      if (o->play_card[i] / 13 == led && o->play_card[i] % 13 > o->play_card[best] % 13) best = i;
+    t0 += (o->play_seat[best] & 1) == 0;
+  }
+  return t0;
+}
+
+static int root_flat(const TcEnv *e, const TcObs *o, const int32_t *actions, int k, float *value) {
+  if (o->phase != TC_PH_PLAY || o->soolaaja >= 0 || o->trick_size == 3 || (e->vnet && e->leaf_play >= 0)) return 0;
+  if (o->contract != TC_NOLO && o->contract != TC_RAMI) return 0;
+  int legal[TC_NUM_ACTIONS_V2], nl = tc_legal_obs(o, legal);
+  for (int a = 0; a < k; a++) {
+    int ok = 0;
+    for (int j = 0; j < nl; j++) ok |= legal[j] == actions[a];
+    if (!ok) return 0;
+  }
+  float maps[2][2][14];
+  reward_maps(e, o, maps);
+  const float *p = maps[o->contract][o->contract == TC_RAMI ? (o->declarer & 1) : 0];
+  const int base = obs_team0_tricks(o), remaining = 13 - o->n_played / 4;
+  if (base + remaining > 13) return 0;
+  for (int i = 1; i <= remaining; i++) if (p[base + i] != p[base]) return 0;
+  *value = p[base];
+  return 1;
+}
+
+static int flat_search(const TcEnv *e, const TcObs *o, int k, int w, uint64_t *rng, float flat, double *values,
+                       double *per_world) {
+  TcDeal world;
+  const int belief = belief_applies(e, o), draws = belief ? w * e->belief_mult : w;
+  for (int i = 0; i < draws; i++)
+    if (tc_sample_world_sooli(o, rng, &world, e->sooli_belief, e->sooli_lambda) != 0) return -1;
+  if (belief) (void)unit(rng);  // belief_worlds' systematic resampling draw
+  // As the full path: total = 0.0 + (double)delta per row, s = the w totals in drawn order, values = sign * s / w.
+  const double sign = (o->seat & 1) == 0 ? 1.0 : -1.0, total = 0.0 + (double)flat;
+  double s = 0.0;
+  for (int wi = 0; wi < w; wi++) s += total;
+  for (int a = 0; a < k; a++) values[a] = sign * (s / w);
+  if (per_world) for (int i = 0; i < w * k; i++) per_world[i] = sign * total;
+  return 0;
+}
+
+static int flat_retire = 1;
+void tc_set_flat_retire(int on) { flat_retire = on != 0; }
+
+// Play-out reuse (G4). With repeated-world reuse on, a search plays each distinct resampled world once per
+// candidate. tc_rollout_cache(1) makes the next searches record, per resampled candidate index below RV_MAX, the
+// world's hands and its team-0 totals for every candidate action; 2 makes a search with the same candidate actions
+// take the totals of every distinct world whose candidate index and hands match a recorded one, and play out only
+// the others; 3 holds; 0 clears. Mode 7's W256 recheck searches choose_sym's shortlist from choose_sym's cursor, so a
+// world both resample from one of the first 256 candidates is the same deal with the same candidates. Exact where
+// a play-out does not depend on the network batches around it (as the flat retirement); a no-op with OpenBLAS.
+enum { RV_MAX = 256, RV_K = 16 };
+static int rv_mode, rv_k;
+static int32_t rv_actions[RV_K];
+static uint8_t rv_have[RV_MAX];
+static uint64_t rv_hands[RV_MAX][4];
+static double rv_total[RV_MAX][RV_K];
+void tc_rollout_cache(int mode) {
+#if defined(TC_HOSTED_BLAS)
+  (void)mode;
+#else
+  if (mode == 0 || mode == 1) { memset(rv_have, 0, sizeof rv_have); rv_k = 0; }
+  rv_mode = mode >= 0 && mode <= 3 ? mode : 0;
+#endif
+}
+
+// World reuse between the searches of one decision (G4). tc_keep_worlds(buf, src, cap): the next searches with
+// play inference copy their resampled worlds and sources (before repeated-world reuse) into buf/src when w <= cap,
+// and tc_kept_worlds() returns how many the last one kept (-1: none). tc_give_worlds(worlds, src, w): the next
+// searches with play inference and exactly w worlds use these worlds instead of drawing and scoring them (rng is
+// not read). Mode 7's H5 search draws from the cursor choose_sym's search started at, with the same environment,
+// observation and world count, so it would draw exactly the worlds choose_sym kept (the worlds never depend on the
+// candidates). NULL turns either off.
+static TcDeal *keep_worlds;
+static int *keep_src, keep_cap, keep_count = -1;
+static const TcDeal *given_worlds;
+static const int *given_src;
+static int given_count;
+void tc_keep_worlds(TcDeal *buf, int *src, int cap) {
+  keep_worlds = buf && src && cap > 0 ? buf : NULL; keep_src = src; keep_cap = cap; keep_count = -1;
+}
+int tc_kept_worlds(void) { return keep_count; }
+void tc_give_worlds(const TcDeal *worlds, const int *src, int w) {
+  given_worlds = worlds && src && w > 0 ? worlds : NULL; given_src = src; given_count = w;
+}
+
+#ifdef TC_SPEED_PROF
+#define search_core search_core_body
+#endif
 static int search_core(TcEnv *e, const TcMlp *m, const TcObs *o, const int32_t *actions, int k, int w,
                        int dd_left, uint64_t *rng, double *values, double *per_world) {
   if (w * k > e->n) return -2;
+  float flat;
+  if (!capture_buf && root_flat(e, o, actions, k, &flat)) return flat_search(e, o, k, w, rng, flat, values, per_world);
   TcDeal world, *picked = NULL;
   // With play inference, resampling repeats worlds. In trick play the rollouts
   // are deterministic in their world, so each distinct world is played once and
@@ -1136,32 +1520,94 @@ static int search_core(TcEnv *e, const TcMlp *m, const TcObs *o, const int32_t *
   // process in 12-process evaluations, 2026-10-17) came from worker threads'
   // solver tables, never freed when the system retired an idle thread; they
   // are now (tc_thread_owns), and the growth appears with or without reuse.
-  int *src = NULL, *slot = NULL, u = w;
+  int *src = NULL, *slot = NULL, *usrc = NULL, u = w;
   const int belief = belief_applies(e, o);
   if (belief) {
     picked = malloc(sizeof(TcDeal) * (size_t)w);
     src = malloc(sizeof(int) * (size_t)w);
-    if (belief_worlds(e, o, w, rng, picked, src) != 0) { free(picked); free(src); return -1; }
+    if (given_worlds && given_count == w) {
+      memcpy(picked, given_worlds, sizeof(TcDeal) * (size_t)w);
+      memcpy(src, given_src, sizeof(int) * (size_t)w);
+    } else if (belief_worlds(e, o, w, rng, picked, src) != 0) { free(picked); free(src); return -1; }
+    if (keep_worlds && w <= keep_cap) {
+      memcpy(keep_worlds, picked, sizeof(TcDeal) * (size_t)w);
+      memcpy(keep_src, src, sizeof(int) * (size_t)w);
+      keep_count = w;
+    }
+#ifdef TC_SPEED_PROF
+    {  // G4 measurement: distinct resampled candidates of a W256 search also picked by the last choose_sym search
+      static uint8_t prev_src[4096];
+      const int sym = tc_sp_tag == SPT_SYM1 || tc_sp_tag == SPT_SYM2 || tc_sp_tag == SPT_SYM3;
+      if (sym) { memset(prev_src, 0, sizeof prev_src); for (int j = 0; j < w; j++) if (src[j] < 4096) prev_src[src[j]] = 1; }
+      else if (tc_sp_tag == SPT_W256)
+        for (int j = 0; j < w; j++) if ((j == 0 || src[j] != src[j - 1]) && src[j] < 4096 && prev_src[src[j]]) SP_CNT(SPK_SRCHITS, 1);
+    }
+#endif
+    if (capture_buf) memcpy(capture_buf, picked, sizeof(TcDeal) * (size_t)(w < capture_cap ? w : capture_cap));
+#ifdef TC_DEDUP_COUNT
+    if (o->phase == TC_PH_PLAY) {
+      int t = o->n_played / 4, d = 0;
+      if (t > 12) t = 12;
+      for (int j = 0; j < w; j++) d += j == 0 || src[j] != src[j - 1];
+      dd_count[0][t]++; dd_count[1][t] += (unsigned long long)w; dd_count[2][t] += (unsigned long long)d;
+    }
+#endif
     if (dedup_worlds && o->phase == TC_PH_PLAY) {
       slot = malloc(sizeof(int) * (size_t)w);
+      usrc = malloc(sizeof(int) * (size_t)w);
       u = 0;
       for (int j = 0; j < w; j++) {
-        if (j == 0 || src[j] != src[j - 1]) picked[u++] = picked[j];
+        if (j == 0 || src[j] != src[j - 1]) { usrc[u] = src[j]; picked[u++] = picked[j]; }
         slot[j] = u - 1;
       }
     }
   }
-  const int n = u * k;
-  for (int wi = 0; wi < u; wi++) {
+  // Play-out reuse (tc_rollout_cache): distinct worlds whose totals are taken from the record get no game slots;
+  // gslot[wi] = the world's slot among the played ones, or -1.
+  int *gslot = NULL, gu = u;
+  const int rv_use = rv_mode == 2 && usrc && rv_k == k && k <= RV_K && !memcmp(rv_actions, actions, sizeof(int32_t) * (size_t)k);
+  if (rv_use) {
+    gslot = malloc(sizeof(int) * (size_t)u);
+    gu = 0;
+    for (int wi = 0; wi < u; wi++) {
+      const int c = usrc[wi];
+      int hit = c >= 0 && c < RV_MAX && rv_have[c];
+      for (int s4 = 0; s4 < 4 && hit; s4++) hit = rv_hands[c][s4] == picked[wi].hand[s4];
+      if (hit) { gslot[wi] = -1; continue; }
+      gslot[wi] = gu;
+      if (gu != wi) picked[gu] = picked[wi];
+      gu++;
+    }
+  }
+  const int n = gu * k;
+  SP_CNT(SPK_DRAWN, w); SP_CNT(SPK_DISTINCT, u); SP_CNT(SPK_SLOTS, n); SP_CNT(SPK_CAND, k);
+  SP_T(sp_setup);
+#ifdef TC_SPEED_PROF
+  double sp_draw = 0;
+#endif
+  for (int wi = 0; wi < gu; wi++) {
     if (picked) world = picked[wi];
+#ifdef TC_SPEED_PROF
+    else if ((sp_draw -= tc_sp_now(), tc_sample_world_sooli(o, rng, &world, e->sooli_belief, e->sooli_lambda) != 0)) return -1;
+    else if ((sp_draw += tc_sp_now(), 0)) {}
+#else
     else if (tc_sample_world_sooli(o, rng, &world, e->sooli_belief, e->sooli_lambda) != 0) return -1;
+#endif
+    else if (capture_buf && wi < capture_cap) capture_buf[wi] = world;
     for (int ai = 0; ai < k; ai++) { e->g[wi * k + ai].d = world; e->g[wi * k + ai].live = 1; }
+  }
+  uint64_t (*rv_world_hands)[4] = NULL;
+  if (rv_mode == 1 && usrc && k <= RV_K) {
+    rv_world_hands = malloc(sizeof(uint64_t[4]) * (size_t)u);
+    for (int wi = 0; wi < u; wi++) for (int s4 = 0; s4 < 4; s4++) rv_world_hands[wi][s4] = picked[wi].hand[s4];
   }
   free(picked); free(src);
   double *total = calloc((size_t)n, sizeof(double));
   int *idx = malloc(sizeof(int) * (size_t)n);
   for (int i = 0; i < n; i++) {
-    if (tc_apply(&e->g[i].d, actions[i % k]) != 0) { free(total); free(idx); free(slot); return -3; }
+    if (tc_apply(&e->g[i].d, actions[i % k]) != 0) {
+      free(total); free(idx); free(slot); free(usrc); free(gslot); free(rv_world_hands); return -3;
+    }
     record_if_done(e, i, total);
   }
   e->team_side = e->team_net ? (o->seat & 1) : -1;
@@ -1175,8 +1621,43 @@ static int search_core(TcEnv *e, const TcMlp *m, const TcObs *o, const int32_t *
   float maps[2][2][14];
   const float (*bucket_maps)[2][14] = NULL;
   if (e->exact_speed && !use_leaf && dd_left > 0) { reward_maps(e, o, maps); bucket_maps = maps; }
+#ifdef TC_SPEED_PROF
+  tc_sp_s[tc_sp_tag][SPC_DRAW] += sp_draw;
+  SP_ADD(SPC_SETUP, sp_setup);
+  tc_sp_s[tc_sp_tag][SPC_SETUP] -= sp_draw;
+  float sp_maps[2][2][14];
+  sp_flat_maps = NULL;
+  if (o->phase == TC_PH_PLAY && !use_leaf && !bucket_maps) {
+    reward_maps(e, o, sp_maps); sp_flat_maps = sp_maps;
+    for (int i = 0; i < n; i++) if (sp_flat(&e->g[i].d)) SP_CNT(SPK_FLATROOT, 1);
+  }
+#endif
   double t_roll = now_s();
-  play_out(e, m, n, dd_left, rng, total, idx, use_leaf ? &leaf : NULL, NULL, bucket_maps);
+  // Flat retirement (play_out): trick play without value leaves; off with OpenBLAS (hosted) and tc_set_flat_retire(0).
+  const float (*flat_maps)[2][14] = NULL;
+#if !defined(TC_HOSTED_BLAS)
+  float flat_buf[2][2][14];
+  // Also when the root is a bid or a sooli offer (hot-path investigation 2026-12-11, X1): reward_maps depends only on
+  // the root's score and dealer, and play_out retires only games in trick play (contract, declarer and trick count
+  // set), whatever the root's phase; a game in sooli is never retired (its phase is not TC_PH_PLAY).
+  if (flat_retire && (o->phase == TC_PH_PLAY || o->phase == TC_PH_SHOW || o->phase == TC_PH_SOOLI_OFFER) &&
+      o->soolaaja < 0 && !use_leaf) {
+    if (bucket_maps) flat_maps = bucket_maps;
+    else { reward_maps(e, o, flat_buf); flat_maps = flat_buf; }
+  }
+#endif
+  play_out(e, m, n, dd_left, rng, total, idx, use_leaf ? &leaf : NULL, NULL, bucket_maps, flat_maps);
+  if (rv_use) {  // every distinct world's totals: recorded or just played
+    double *full = malloc(sizeof(double) * (size_t)u * k);
+    for (int wi = 0; wi < u; wi++)
+      memcpy(full + (size_t)wi * k, gslot[wi] < 0 ? rv_total[usrc[wi]] : total + (size_t)gslot[wi] * k,
+             sizeof(double) * (size_t)k);
+    free(total);
+    total = full;
+  }
+#ifdef TC_SPEED_PROF
+  sp_flat_maps = NULL;
+#endif
   prof_s[belief ? 3 : 4] += now_s() - t_roll; prof_n[belief ? 0 : 1]++;
   const double sign = (o->seat & 1) == 0 ? 1.0 : -1.0;
   for (int a = 0; a < k; a++) {
@@ -1187,10 +1668,31 @@ static int search_core(TcEnv *e, const TcMlp *m, const TcObs *o, const int32_t *
   }
   if (per_world)
     for (int i = 0; i < w * k; i++) per_world[i] = sign * total[(slot ? slot[i / k] : i / k) * k + i % k];
+  if (rv_mode == 1 && usrc && k <= RV_K) {
+    for (int wi = 0; wi < u; wi++) {
+      const int c = usrc[wi];
+      if (c < 0 || c >= RV_MAX) continue;
+      rv_have[c] = 1;
+      for (int s4 = 0; s4 < 4; s4++) rv_hands[c][s4] = rv_world_hands[wi][s4];
+      memcpy(rv_total[c], total + (size_t)wi * k, sizeof(double) * (size_t)k);
+    }
+    rv_k = k;
+    memcpy(rv_actions, actions, sizeof(int32_t) * (size_t)k);
+  }
   free(total);
-  free(idx); free(slot);
+  free(idx); free(slot); free(usrc); free(gslot); free(rv_world_hands);
   return 0;
 }
+#ifdef TC_SPEED_PROF
+#undef search_core
+static int search_core(TcEnv *e, const TcMlp *m, const TcObs *o, const int32_t *actions, int k, int w,
+                       int dd_left, uint64_t *rng, double *values, double *per_world) {
+  SP_T(t);
+  int r = search_core_body(e, m, o, actions, k, w, dd_left, rng, values, per_world);
+  SP_ADD(SPC_SEARCH, t); SP_CNT(SPK_SEARCHES, 1);
+  return r;
+}
+#endif
 
 // Value training data (VN1): n games from random deals under `ruleset` (score
 // 0-0 half the time, else a random reachable score; random dealer), played to
@@ -1221,7 +1723,7 @@ int tc_value_rollouts(TcEnv *e, const TcMlp *m, int n, int ruleset, int dd_left,
   int8_t *team = malloc((size_t)max_rows), *last = malloc((size_t)n);
   memset(last, -1, (size_t)n);
   Capture cap = {max_rows, 0, feat, game, team, last};
-  play_out(e, m, n, dd_left, rng, total, idx, NULL, &cap, NULL);
+  play_out(e, m, n, dd_left, rng, total, idx, NULL, &cap, NULL, NULL);
   for (int r = 0; r < cap.rows; r++) {
     double t0 = total[game[r]];
     target[r] = (float)(team[r] == 0 ? t0 : -t0);
@@ -1396,7 +1898,7 @@ int tc_branch_values(TcEnv *e, const TcMlp *m, const TcDeal *states, int n_state
       if (rep == a) continue;
       for (int r = 0; r < k[s]; r++) if (actions[s * max_k + r] == rep) { slot[s * max_k + j] = slot[s * max_k + r]; break; }
     }
-  play_out(e, m, total_games, dd_left, rng, total, idx, NULL, NULL, NULL);
+  play_out(e, m, total_games, dd_left, rng, total, idx, NULL, NULL, NULL, NULL);
   for (int s = 0; s < n_states; s++) {
     const double sign = (states[s].cur & 1) == 0 ? 1.0 : -1.0;
     for (int j = 0; j < k[s]; j++) q[s * max_k + j] = (float)(sign * total[slot[s * max_k + j]]);
@@ -1589,7 +2091,7 @@ int tc_world_values(TcEnv *e, const TcMlp *m, const TcDeal *states, int n_states
         for (int r = 0; r < k[s]; r++) if (actions[s * max_k + r] == rep) { sl[j] = sl[r]; break; }
       }
     }
-  play_out(e, m, total_games, dd_left, rng, total, idx, NULL, NULL, NULL);
+  play_out(e, m, total_games, dd_left, rng, total, idx, NULL, NULL, NULL, NULL);
   for (int s = 0; s < n_states; s++) {
     const double sign = (states[s].cur & 1) == 0 ? 1.0 : -1.0;
     for (int j = 0; j < k[s]; j++) {
@@ -1685,4 +2187,131 @@ int tc_ppo_rollouts(TcEnv *e, const TcMlp *m, int n, int ruleset, uint64_t *rng,
   for (int i = 0; i < n; i++) reward[i] = (float)total[i];
   free(total); free(idx); free(steps);
   return rows < max_rows ? rows : max_rows;
+}
+
+// ------------------------------------------------------ paired settings on the same worlds
+// Research (speed work 2026-12-11, audit C1/G1; audit_deliverables/tuppi_speed_20261211): the values of
+// tc_search_world_values for two solver tails dd_a and dd_b on the SAME worlds in one pass. The worlds are
+// drawn once (identical to either separate call: the draws are the only use of rng in trick play), every
+// world is played out once, and the arm with the longer exact tail (hi) takes its solver value when its
+// tail starts, while the play-out continues for the other arm (lo). Both arms' network batches before the
+// split equal the separate calls' batches (the games run in lockstep), and lo's batches after it as well,
+// so the per-world values equal the separate calls bit for bit (checked by tools/speed/pair_check.py).
+// Only for ordinary trick play (no sooli, no value leaf) with exact speed on (reward buckets); otherwise
+// returns -4 and the caller searches the two settings separately. Additive: search_core is unchanged.
+typedef struct { int dd; double *total; const float (*buckets)[2][14]; uint8_t *done; } PairSplit;
+
+static void play_out_pair(TcEnv *e, const TcMlp *m, int n, int dd_left, double *total, int *idx,
+                          const float (*buckets)[2][14], const PairSplit *split) {
+  uint8_t *utility_done = buckets ? calloc((size_t)n, 1) : NULL;
+  const int enc = tc_mlp_encoder(m), dim = tc_feature_dim_v(enc);
+  inc_reset(e, n);
+  for (;;) {
+    {  // the longer tail first: its value is taken when its tail starts; the game plays on for the lo arm
+      int todo = 0;
+      for (int i = 0; i < n; i++) {
+        const TcDeal *d = &e->g[i].d;
+        if (!split->done[i] && d->phase == TC_PH_PLAY &&
+            13 - (d->n_played >> 2) <= split->dd + (d->contract == TC_NOLO ? dd_extra_nolo : 0)) {
+          split->total[i] = total[i];
+          idx[todo++] = i;
+        }
+      }
+      if (todo) {
+        TailWork work = {e, idx, todo, split->buckets, split->done, split->total};
+        tc_parallel_for((size_t)(todo + 31) / 32, tail_chunk, &work);
+      }
+    }
+    if (dd_left > 0) {
+      int todo = 0;
+      for (int i = 0; i < n; i++) {
+        TcDeal *d = &e->g[i].d;
+        if ((!utility_done || !utility_done[i]) && d->phase == TC_PH_PLAY && 13 - (d->n_played >> 2) <= dd_left + (d->contract == TC_NOLO ? dd_extra_nolo : 0))
+          idx[todo++] = i;
+      }
+      if (todo) {
+        TailWork work = {e, idx, todo, buckets, utility_done, total};
+        tc_parallel_for((size_t)(todo + 31) / 32, tail_chunk, &work);
+      }
+    }
+    int live = 0;
+    for (int i = 0; i < n; i++) if ((!utility_done || !utility_done[i]) && e->g[i].d.phase != TC_PH_DONE) idx[live++] = i;
+    if (!live) break;
+    RolloutWork work = {e, m, idx, live, e->exact_speed ? 128 : rollout_chunk, enc, dim, 0, total};  // pad 0: no flat retirement here
+    tc_parallel_for((size_t)(live + work.chunk - 1) / work.chunk, rollout_step, &work);
+  }
+  free(utility_done);
+}
+
+int tc_search_world_values_pair(TcEnv *e, const TcMlp *m, const TcObs *o, const int32_t *actions, int k, int w,
+                                int dd_a, int dd_b, uint64_t *rng, double *values_a, double *per_world_a,
+                                double *values_b, double *per_world_b) {
+  if (w * k > e->n || dd_a < 0 || dd_b < 0) return -2;
+  if (o->phase != TC_PH_PLAY || o->soolaaja >= 0 || !e->exact_speed || (e->vnet && e->leaf_play >= 0)) return -4;
+  if (dd_a == dd_b) {
+    int status = search_core(e, m, o, actions, k, w, dd_a, rng, values_a, per_world_a);
+    if (status == 0) {
+      memcpy(values_b, values_a, sizeof(double) * (size_t)k);
+      if (per_world_a && per_world_b) memcpy(per_world_b, per_world_a, sizeof(double) * (size_t)w * k);
+    }
+    return status;
+  }
+  const int a_is_hi = dd_a > dd_b, dd_hi = a_is_hi ? dd_a : dd_b, dd_lo = a_is_hi ? dd_b : dd_a;
+  TcDeal world, *picked = NULL;
+  int *src = NULL, *slot = NULL, u = w;
+  const int belief = belief_applies(e, o);
+  if (belief) {
+    picked = malloc(sizeof(TcDeal) * (size_t)w);
+    src = malloc(sizeof(int) * (size_t)w);
+    if (belief_worlds(e, o, w, rng, picked, src) != 0) { free(picked); free(src); return -1; }
+    if (dedup_worlds) {
+      slot = malloc(sizeof(int) * (size_t)w);
+      u = 0;
+      for (int j = 0; j < w; j++) {
+        if (j == 0 || src[j] != src[j - 1]) picked[u++] = picked[j];
+        slot[j] = u - 1;
+      }
+    }
+  }
+  const int n = u * k;
+  for (int wi = 0; wi < u; wi++) {
+    if (picked) world = picked[wi];
+    else if (tc_sample_world_sooli(o, rng, &world, e->sooli_belief, e->sooli_lambda) != 0) {
+      free(picked); free(src); free(slot); return -1;
+    }
+    for (int ai = 0; ai < k; ai++) { e->g[wi * k + ai].d = world; e->g[wi * k + ai].live = 1; }
+  }
+  free(picked); free(src);
+  double *tot_lo = calloc((size_t)n, sizeof(double)), *tot_hi = calloc((size_t)n, sizeof(double));
+  uint8_t *done_hi = calloc((size_t)n, 1);
+  int *idx = malloc(sizeof(int) * (size_t)n);
+  for (int i = 0; i < n; i++) {
+    if (tc_apply(&e->g[i].d, actions[i % k]) != 0) {
+      free(tot_lo); free(tot_hi); free(done_hi); free(idx); free(slot); return -3;
+    }
+    record_if_done(e, i, tot_lo);
+  }
+  e->team_side = e->team_net ? (o->seat & 1) : -1;
+  float maps[2][2][14];
+  reward_maps(e, o, maps);
+  const PairSplit split = {dd_hi, tot_hi, maps, done_hi};
+  double t_roll = now_s();
+  play_out_pair(e, m, n, dd_lo, tot_lo, idx, dd_lo > 0 ? maps : NULL, &split);
+  prof_s[belief ? 3 : 4] += now_s() - t_roll; prof_n[belief ? 0 : 1]++;
+  for (int i = 0; i < n; i++) if (!done_hi[i]) tot_hi[i] = tot_lo[i];  // never reached the longer tail
+  const double sign = (o->seat & 1) == 0 ? 1.0 : -1.0;
+  for (int arm = 0; arm < 2; arm++) {
+    const double *total = (arm == 0) == a_is_hi ? tot_hi : tot_lo;
+    double *values = arm == 0 ? values_a : values_b, *per_world = arm == 0 ? per_world_a : per_world_b;
+    for (int a = 0; a < k; a++) {
+      double s = 0.0;
+      if (slot) for (int wi = 0; wi < w; wi++) s += total[slot[wi] * k + a];
+      else for (int wi = 0; wi < w; wi++) s += total[wi * k + a];
+      values[a] = sign * (s / w);
+    }
+    if (per_world)
+      for (int i = 0; i < w * k; i++) per_world[i] = sign * total[(slot ? slot[i / k] : i / k) * k + i % k];
+  }
+  free(tot_lo); free(tot_hi); free(done_hi); free(idx); free(slot);
+  return 0;
 }

@@ -102,6 +102,10 @@ int tc_next_score(const uint8_t score[2], int winner_team, int points, uint8_t o
 // a trick on them, -1 outside sooli play.
 int tc_sooli_solve(const TcDeal *d);
 int tc_sooli_solve_budget(const TcDeal *d, long budget);  // -2 if the budget ran out
+// Research: the same solve on a caller-owned table of 2^bits entries (8..24).
+void *tc_sooli_table_new(int bits);
+void tc_sooli_table_clear(void *table, int bits);
+int tc_sooli_solve_table(const TcDeal *d, long budget, void *table, int bits);
 int tc_sooli_move_values(const TcDeal *d, const int *actions, int k, int *out);
 void tc_sooli_finish(TcDeal *d);
 long tc_sooli_nodes(void);

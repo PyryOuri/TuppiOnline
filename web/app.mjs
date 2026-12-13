@@ -25,22 +25,27 @@ const $ = id => document.getElementById(id);
 // Nelli 1.5 with a 64-world endgame look-ahead) replace Heidi 1.5 and Nelli 1.5.
 // Nelli 1.7 (nelli17, Nelli 1.6 on the P4 network) replaces Nelli 1.6.
 // Nelli 1.8 (nelli18, Nelli 1.7 with root-only suit averaging) replaces Nelli 1.7.
+// Release of 13 December 2026: Heidi 1.8 (heidi18, the A0 network and searched sooli play) replaces
+// Heidi 1.6, Nelli 2.0 (nelli20, Nelli 1.8 on A0 with searched sooli play) replaces Nelli 1.8, and
+// Heidi 2.0 (heidi20, Heidi 1.8 with broad searches: strong and slow) is a new choice.
 // The older ids stay selectable for their saves.
 const heidiNames = {heidi05: 'Nelli 1.0', nelli11: 'Nelli 1.1', heidi10: 'Heidi 1.0', heidi11: 'Heidi 1.1', heidi12: 'Heidi 1.2', dan11: 'Dan 1.1',
   nelli15: 'Nelli 1.5', heidi15: 'Heidi 1.5', nelli16: 'Nelli 1.6', heidi16: 'Heidi 1.6', nelli17: 'Nelli 1.7',
-  nelli18: 'Nelli 1.8'};
+  nelli18: 'Nelli 1.8', heidi18: 'Heidi 1.8', heidi20: 'Heidi 2.0', nelli20: 'Nelli 2.0'};
 const onlineHeidiNames = {tuppi_ai_lite_c1h_v1: 'Nelli 1.0', tuppi_ai_lite_c1h_v2: 'Nelli 1.1',
   tuppi_ai_heidi10_pib8_v1: 'Heidi 1.1', tuppi_ai_heidi12_pib8_v1: 'Heidi 1.2', tuppi_ai_dan11_v1: 'Dan 1.1',
   tuppi_ai_lite_c1h_v3: 'Nelli 1.5', tuppi_ai_heidi15_sym64_v1: 'Heidi 1.5',
   tuppi_ai_nelli16_sym64_v1: 'Nelli 1.6', tuppi_ai_heidi16_sym64_v1: 'Heidi 1.6', tuppi_ai_nelli17_p4sym64_v1: 'Nelli 1.7',
-  tuppi_ai_nelli18_p4sym2_v1: 'Nelli 1.8'};
+  tuppi_ai_nelli18_p4sym2_v1: 'Nelli 1.8', tuppi_ai_heidi18_a0sym64_v1: 'Heidi 1.8', tuppi_ai_heidi20_a0broad_v1: 'Heidi 2.0',
+  tuppi_ai_nelli20_a0sooli_v1: 'Nelli 2.0'};
 // A new game started from an older bot's selection plays that bot's current version.
-const currentLocalBots = {heidi05: 'nelli18', nelli11: 'nelli18', nelli15: 'nelli18', nelli16: 'nelli18', nelli17: 'nelli18',
-  heidi10: 'heidi16', heidi11: 'heidi16', heidi12: 'heidi16', heidi15: 'heidi16'};
+const currentLocalBots = {heidi05: 'nelli20', nelli11: 'nelli20', nelli15: 'nelli20', nelli16: 'nelli20', nelli17: 'nelli20', nelli18: 'nelli20',
+  heidi10: 'heidi18', heidi11: 'heidi18', heidi12: 'heidi18', heidi15: 'heidi18', heidi16: 'heidi18'};
 const liteLocalBots = ['heidi05', 'nelli11', 'nelli15'];  // W128; the Heidi 1.x search bots are W1024
-const worlds64Bots = ['dan11', 'heidi15', 'heidi16', 'nelli16', 'nelli17', 'nelli18'];  // Dan 1.1 and the look-ahead bots: 64 worlds
+const worlds64Bots = ['dan11', 'heidi15', 'heidi16', 'nelli16', 'nelli17', 'nelli18', 'heidi18', 'heidi20', 'nelli20'];  // Dan 1.1 and the look-ahead bots: 64 worlds
 // The online bots new rooms may choose, shown when the server lists them in bot_options.
-const onlineBotChoices = [['network-nelli18-option', 'tuppi_ai_nelli18_p4sym2_v1'], ['network-heidi16-option', 'tuppi_ai_heidi16_sym64_v1'], ['network-dan11-option', 'tuppi_ai_dan11_v1']];
+const onlineBotChoices = [['network-nelli20-option', 'tuppi_ai_nelli20_a0sooli_v1'], ['network-heidi18-option', 'tuppi_ai_heidi18_a0sym64_v1'],
+  ['network-heidi20-option', 'tuppi_ai_heidi20_a0broad_v1'], ['network-dan11-option', 'tuppi_ai_dan11_v1']];
 function botSelection(save = null) {
   let value = save ? (save.bot ?? String(save.worlds)) : $('worlds').value;
   if (!save) value = currentLocalBots[value] ?? value;

@@ -1,0 +1,5893 @@
+{
+  "schema": "tuppi.hosted.compact_reference.v1",
+  "source": "Heidi 1.8 (mode 7, A0, sooli searches 512 / 64) on single-thread WASM sha256 a20f327ecd3767a76f2c6a499c0d310ffdf8e03b9ea01b838ee71acc32a0f00c with vrpo4sym_a0.f32 sha256 d2d486bb27316865adcad6e48c3e6cc9d3ffc18fc397be56ba46ef9ff4b87dcf and its small network; frozen synthetic roots, 64 worlds/PIB4; plus 20 release roots (bid / card / sooli switch vs heidi16 and kept roots)",
+  "cases": [
+    {
+      "bot": "heidi18",
+      "worlds": 64,
+      "humanSeats": [
+        0,
+        2
+      ],
+      "cards": [
+        25,
+        39,
+        9,
+        1,
+        3,
+        45,
+        15,
+        6,
+        31,
+        35,
+        30,
+        10,
+        37,
+        12,
+        2,
+        27,
+        29,
+        5,
+        49,
+        24,
+        19,
+        42,
+        0,
+        51,
+        23,
+        34,
+        28,
+        41,
+        18,
+        22,
+        14,
+        40,
+        33,
+        32,
+        16,
+        48,
+        47,
+        50,
+        11,
+        21,
+        26,
+        44,
+        20,
+        46,
+        7,
+        17,
+        43,
+        4,
+        13,
+        36,
+        38,
+        8
+      ],
+      "dealer": 1,
+      "score": [
+        20,
+        0
+      ],
+      "context": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          2027808453,
+          2,
+          0
+        ],
+        [
+          3041712679,
+          3,
+          0
+        ]
+      ],
+      "prefix": [
+        80,
+        96,
+        97,
+        79,
+        28,
+        26,
+        31,
+        27,
+        25,
+        24,
+        18,
+        21,
+        39,
+        49,
+        41,
+        44,
+        12,
+        11,
+        7,
+        9,
+        2,
+        22,
+        4,
+        1,
+        20,
+        15,
+        19,
+        14
+      ],
+      "name": "nolo-w1024",
+      "inference": 4,
+      "phase": 1,
+      "seat": 3,
+      "expected": {
+        "action": 8,
+        "values": {},
+        "before": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "observation": "4b8b01ed9b3cc68489fdb4d5c38ae435757baaef7382e0158dd25b3b3d3111b4",
+        "elapsedMs": 1.232292000000598,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "sooli-3",
+      "cards": [
+        8,
+        12,
+        42,
+        39,
+        27,
+        46,
+        24,
+        20,
+        28,
+        34,
+        19,
+        48,
+        51,
+        7,
+        11,
+        13,
+        1,
+        26,
+        29,
+        47,
+        4,
+        31,
+        50,
+        35,
+        15,
+        25,
+        0,
+        49,
+        5,
+        22,
+        30,
+        45,
+        33,
+        23,
+        43,
+        44,
+        3,
+        9,
+        18,
+        6,
+        32,
+        2,
+        40,
+        17,
+        36,
+        41,
+        37,
+        38,
+        14,
+        10,
+        16,
+        21
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        83,
+        82,
+        84,
+        123
+      ],
+      "context": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          2027808453,
+          2,
+          0
+        ],
+        [
+          3041712679,
+          3,
+          0
+        ]
+      ],
+      "bot": "heidi18",
+      "inference": 4,
+      "worlds": 64,
+      "humanSeats": [
+        0,
+        2
+      ],
+      "phase": 3,
+      "seat": 1,
+      "expected": {
+        "action": 156,
+        "values": {},
+        "before": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "observation": "8422f09a90da50ee2e8d37e7f532256e5b1e109019ef2551e55c6b39335e9a6c",
+        "elapsedMs": 547.0169590000005,
+        "profile": {
+          "draw": 0.001955416999976478,
+          "historyAndNetwork": 0.09538095800002111,
+          "resample": 0.000021957999990718235,
+          "beliefRollouts": 0.4496024580000153,
+          "uniformRollouts": 0,
+          "beliefRequests": 1,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 2048,
+          "rowsScored": 6144,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 1,
+          "replays": 4096,
+          "rowsPlain": 6144,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "rami-w1024",
+      "cards": [
+        8,
+        12,
+        42,
+        39,
+        27,
+        46,
+        24,
+        20,
+        28,
+        34,
+        19,
+        48,
+        51,
+        7,
+        11,
+        13,
+        1,
+        26,
+        29,
+        47,
+        4,
+        31,
+        50,
+        35,
+        15,
+        25,
+        0,
+        49,
+        5,
+        22,
+        30,
+        45,
+        33,
+        23,
+        43,
+        44,
+        3,
+        9,
+        18,
+        6,
+        32,
+        2,
+        40,
+        17,
+        36,
+        41,
+        37,
+        38,
+        14,
+        10,
+        16,
+        21
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        83,
+        82,
+        84,
+        123,
+        156,
+        156,
+        37,
+        27,
+        26,
+        30,
+        36,
+        28,
+        31,
+        33,
+        38,
+        34,
+        35,
+        43
+      ],
+      "context": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          2027808453,
+          2,
+          0
+        ],
+        [
+          3041712679,
+          3,
+          0
+        ]
+      ],
+      "bot": "heidi18",
+      "inference": 4,
+      "worlds": 64,
+      "humanSeats": [
+        0,
+        2
+      ],
+      "phase": 1,
+      "seat": 3,
+      "expected": {
+        "action": 32,
+        "values": {},
+        "before": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "observation": "3044f724e224b3f64f316313b43f9e52f416af715f9f790763f46a844373ea7d",
+        "elapsedMs": 1.2214169999933802,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "rami-late",
+      "cards": [
+        8,
+        12,
+        42,
+        39,
+        27,
+        46,
+        24,
+        20,
+        28,
+        34,
+        19,
+        48,
+        51,
+        7,
+        11,
+        13,
+        1,
+        26,
+        29,
+        47,
+        4,
+        31,
+        50,
+        35,
+        15,
+        25,
+        0,
+        49,
+        5,
+        22,
+        30,
+        45,
+        33,
+        23,
+        43,
+        44,
+        3,
+        9,
+        18,
+        6,
+        32,
+        2,
+        40,
+        17,
+        36,
+        41,
+        37,
+        38,
+        14,
+        10,
+        16,
+        21
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        83,
+        82,
+        84,
+        123,
+        156,
+        156,
+        37,
+        27,
+        26,
+        30,
+        36,
+        28,
+        31,
+        33,
+        38,
+        34,
+        35,
+        43,
+        32,
+        42,
+        29,
+        0,
+        2,
+        8,
+        11,
+        3,
+        7,
+        5,
+        6,
+        12,
+        39,
+        47,
+        49,
+        40,
+        45,
+        41,
+        51,
+        50,
+        48,
+        13,
+        44,
+        17
+      ],
+      "context": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          2027808453,
+          2,
+          0
+        ],
+        [
+          3041712679,
+          3,
+          0
+        ]
+      ],
+      "bot": "heidi18",
+      "inference": 4,
+      "worlds": 64,
+      "humanSeats": [
+        0,
+        2
+      ],
+      "phase": 1,
+      "seat": 0,
+      "expected": {
+        "action": 46,
+        "values": {},
+        "before": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "observation": "daa660e60df5c93cacdb234ca8554e4d8795a375b9996f7e5b80f3195bd632e1",
+        "elapsedMs": 119.6794579999987,
+        "profile": {
+          "draw": 0.00009029100002067025,
+          "historyAndNetwork": 0.08228595899998936,
+          "resample": 0.0000029580000102669146,
+          "beliefRollouts": 0.03642812499998627,
+          "uniformRollouts": 0,
+          "beliefRequests": 1,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 256,
+          "rowsScored": 5121,
+          "keysScored": 623,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 1,
+          "replays": 623,
+          "rowsPlain": 6324,
+          "keySearches": 1
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "nolo-late",
+      "cards": [
+        3,
+        17,
+        39,
+        25,
+        51,
+        35,
+        32,
+        19,
+        45,
+        30,
+        46,
+        16,
+        22,
+        20,
+        48,
+        10,
+        6,
+        9,
+        0,
+        2,
+        34,
+        50,
+        40,
+        12,
+        43,
+        44,
+        8,
+        4,
+        27,
+        11,
+        13,
+        18,
+        5,
+        47,
+        28,
+        23,
+        14,
+        21,
+        41,
+        38,
+        15,
+        36,
+        24,
+        7,
+        31,
+        1,
+        42,
+        37,
+        49,
+        33,
+        29,
+        26
+      ],
+      "dealer": 2,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        85,
+        82,
+        92,
+        93,
+        29,
+        35,
+        34,
+        28,
+        3,
+        2,
+        4,
+        1,
+        27,
+        26,
+        32,
+        20,
+        17,
+        12,
+        18,
+        24,
+        7,
+        51,
+        6,
+        5,
+        15,
+        16,
+        9,
+        14,
+        46,
+        44,
+        47,
+        42,
+        41,
+        49,
+        45,
+        43,
+        31,
+        30,
+        10,
+        11
+      ],
+      "context": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          2027808453,
+          2,
+          0
+        ],
+        [
+          3041712679,
+          3,
+          0
+        ]
+      ],
+      "bot": "heidi18",
+      "inference": 4,
+      "worlds": 64,
+      "humanSeats": [
+        0,
+        2
+      ],
+      "phase": 1,
+      "seat": 3,
+      "expected": {
+        "action": 33,
+        "values": {
+          "33": -0.030728256329894066,
+          "36": -0.030728256329894066,
+          "37": -0.030728256329894066,
+          "38": -0.030728256329894066
+        },
+        "before": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            2993181244,
+            938224564,
+            0
+          ]
+        ],
+        "observation": "50537ac4fd9cb9109284566a9c61002895de827dfbd7156627a4c5ca40ce7a86",
+        "elapsedMs": 85.23000000001048,
+        "profile": {
+          "draw": 0.00007545799999775227,
+          "historyAndNetwork": 0.037347124999996595,
+          "resample": 0.0000027090000003227033,
+          "beliefRollouts": 0.04665920799999412,
+          "uniformRollouts": 0,
+          "beliefRequests": 1,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 256,
+          "rowsScored": 2307,
+          "keysScored": 242,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 1,
+          "replays": 242,
+          "rowsPlain": 7080,
+          "keySearches": 1
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "sooli-4",
+      "cards": [
+        32,
+        46,
+        34,
+        47,
+        42,
+        9,
+        16,
+        21,
+        29,
+        23,
+        43,
+        27,
+        26,
+        36,
+        25,
+        14,
+        18,
+        24,
+        28,
+        7,
+        35,
+        5,
+        8,
+        48,
+        45,
+        1,
+        49,
+        0,
+        30,
+        50,
+        33,
+        4,
+        13,
+        19,
+        11,
+        3,
+        17,
+        37,
+        10,
+        41,
+        40,
+        51,
+        39,
+        15,
+        20,
+        2,
+        12,
+        31,
+        22,
+        44,
+        38,
+        6
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        80,
+        107,
+        157
+      ],
+      "context": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          2027808453,
+          2,
+          0
+        ],
+        [
+          3041712679,
+          3,
+          0
+        ]
+      ],
+      "bot": "heidi18",
+      "inference": 4,
+      "worlds": 64,
+      "humanSeats": [
+        0
+      ],
+      "phase": 4,
+      "seat": 3,
+      "expected": {
+        "action": 180,
+        "values": {},
+        "before": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "observation": "a3bc23c1b19599b1ce29a9d59a79fa5b4b4bd6ff2c58b5acf1b7a9327a26b69f",
+        "elapsedMs": 0.006415999989258125,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "sooli-5",
+      "cards": [
+        32,
+        46,
+        34,
+        47,
+        42,
+        9,
+        16,
+        21,
+        29,
+        23,
+        43,
+        27,
+        26,
+        36,
+        25,
+        14,
+        18,
+        24,
+        28,
+        7,
+        35,
+        5,
+        8,
+        48,
+        45,
+        1,
+        49,
+        0,
+        30,
+        50,
+        33,
+        4,
+        13,
+        19,
+        11,
+        3,
+        17,
+        37,
+        10,
+        41,
+        40,
+        51,
+        39,
+        15,
+        20,
+        2,
+        12,
+        31,
+        22,
+        44,
+        38,
+        6
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        80,
+        107,
+        157,
+        170
+      ],
+      "context": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          2027808453,
+          2,
+          0
+        ],
+        [
+          3041712679,
+          3,
+          0
+        ]
+      ],
+      "bot": "heidi18",
+      "inference": 4,
+      "worlds": 64,
+      "humanSeats": [
+        0
+      ],
+      "phase": 5,
+      "seat": 1,
+      "expected": {
+        "action": 183,
+        "values": {},
+        "before": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "observation": "10f5a294ad9d18bb7c2dda33837999761bfe5be3cb99e5451616fe2c60e9062a",
+        "elapsedMs": 988.9002080000064,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "sooli-6",
+      "cards": [
+        32,
+        46,
+        34,
+        47,
+        42,
+        9,
+        16,
+        21,
+        29,
+        23,
+        43,
+        27,
+        26,
+        36,
+        25,
+        14,
+        18,
+        24,
+        28,
+        7,
+        35,
+        5,
+        8,
+        48,
+        45,
+        1,
+        49,
+        0,
+        30,
+        50,
+        33,
+        4,
+        13,
+        19,
+        11,
+        3,
+        17,
+        37,
+        10,
+        41,
+        40,
+        51,
+        39,
+        15,
+        20,
+        2,
+        12,
+        31,
+        22,
+        44,
+        38,
+        6
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        80,
+        107,
+        157,
+        170,
+        163
+      ],
+      "context": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          2027808453,
+          2,
+          0
+        ],
+        [
+          3041712679,
+          3,
+          0
+        ]
+      ],
+      "bot": "heidi18",
+      "inference": 4,
+      "worlds": 64,
+      "humanSeats": [
+        0
+      ],
+      "phase": 6,
+      "seat": 2,
+      "expected": {
+        "action": 13,
+        "values": {},
+        "before": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "observation": "00415e8b262ea1dadd3474b2884d41fad4b5545181df0c780baf961935d67384",
+        "elapsedMs": 60.99991700000828,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "bid-forehand-w1024",
+      "cards": [
+        32,
+        13,
+        7,
+        38,
+        21,
+        30,
+        23,
+        34,
+        11,
+        6,
+        37,
+        44,
+        50,
+        24,
+        26,
+        3,
+        0,
+        1,
+        14,
+        51,
+        46,
+        12,
+        40,
+        47,
+        17,
+        8,
+        18,
+        9,
+        22,
+        49,
+        35,
+        45,
+        28,
+        36,
+        2,
+        33,
+        4,
+        42,
+        25,
+        16,
+        29,
+        43,
+        27,
+        31,
+        41,
+        10,
+        20,
+        15,
+        48,
+        19,
+        5,
+        39
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [],
+      "context": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          2027808453,
+          2,
+          0
+        ],
+        [
+          3041712679,
+          3,
+          0
+        ]
+      ],
+      "bot": "heidi18",
+      "inference": 4,
+      "worlds": 64,
+      "humanSeats": [
+        0
+      ],
+      "phase": 0,
+      "seat": 1,
+      "expected": {
+        "action": 92,
+        "values": {},
+        "before": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "observation": "2afff10ded1b96ff92c87e42e00157cecb3821963256222e49daf74bf468e50d",
+        "elapsedMs": 1.2015839999949094,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "bid-third-w1024",
+      "cards": [
+        32,
+        13,
+        7,
+        38,
+        21,
+        30,
+        23,
+        34,
+        11,
+        6,
+        37,
+        44,
+        50,
+        24,
+        26,
+        3,
+        0,
+        1,
+        14,
+        51,
+        46,
+        12,
+        40,
+        47,
+        17,
+        8,
+        18,
+        9,
+        22,
+        49,
+        35,
+        45,
+        28,
+        36,
+        2,
+        33,
+        4,
+        42,
+        25,
+        16,
+        29,
+        43,
+        27,
+        31,
+        41,
+        10,
+        20,
+        15,
+        48,
+        19,
+        5,
+        39
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        92,
+        80
+      ],
+      "context": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          2027808453,
+          2,
+          0
+        ],
+        [
+          3041712679,
+          3,
+          0
+        ]
+      ],
+      "bot": "heidi18",
+      "inference": 4,
+      "worlds": 64,
+      "humanSeats": [
+        0
+      ],
+      "phase": 0,
+      "seat": 3,
+      "expected": {
+        "action": 93,
+        "values": {},
+        "before": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "observation": "495d9ab19a5a1b51a9c26cc13c62956356eed01c84e601adc5c368fdf81ee04e",
+        "elapsedMs": 0.8201669999980368,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "bot": "heidi18",
+      "worlds": 64,
+      "humanSeats": [
+        0
+      ],
+      "cards": [
+        32,
+        13,
+        7,
+        38,
+        21,
+        30,
+        23,
+        34,
+        11,
+        6,
+        37,
+        44,
+        50,
+        24,
+        26,
+        3,
+        0,
+        1,
+        14,
+        51,
+        46,
+        12,
+        40,
+        47,
+        17,
+        8,
+        18,
+        9,
+        22,
+        49,
+        35,
+        45,
+        28,
+        36,
+        2,
+        33,
+        4,
+        42,
+        25,
+        16,
+        29,
+        43,
+        27,
+        31,
+        41,
+        10,
+        20,
+        15,
+        48,
+        19,
+        5,
+        39
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "context": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          2027808453,
+          2,
+          0
+        ],
+        [
+          3041712679,
+          3,
+          0
+        ]
+      ],
+      "name": "showing",
+      "prefix": [],
+      "inference": 4,
+      "phase": 0,
+      "seat": 1,
+      "expected": {
+        "action": 92,
+        "values": {},
+        "before": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "observation": "2afff10ded1b96ff92c87e42e00157cecb3821963256222e49daf74bf468e50d",
+        "elapsedMs": 0.7827089999918826,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "bid-switch-t1-case0-1",
+      "cards": [
+        8,
+        12,
+        42,
+        39,
+        27,
+        46,
+        24,
+        20,
+        28,
+        34,
+        19,
+        48,
+        51,
+        7,
+        11,
+        13,
+        1,
+        26,
+        29,
+        47,
+        4,
+        31,
+        50,
+        35,
+        15,
+        25,
+        0,
+        49,
+        5,
+        22,
+        30,
+        45,
+        33,
+        23,
+        43,
+        44,
+        3,
+        9,
+        18,
+        6,
+        32,
+        2,
+        40,
+        17,
+        36,
+        41,
+        37,
+        38,
+        14,
+        10,
+        16,
+        21
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        81
+      ],
+      "context": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          2027808453,
+          2,
+          0
+        ],
+        [
+          3041712679,
+          3,
+          0
+        ]
+      ],
+      "humanSeats": [],
+      "phase": 0,
+      "trick": 1,
+      "previousAction": 95,
+      "switched": true,
+      "priced": 2,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "bid-switch",
+      "seat": 2,
+      "expected": {
+        "action": 97,
+        "values": {
+          "95": -0.012940665357746184,
+          "97": -0.013712661893805489
+        },
+        "before": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            2027808453,
+            2,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            1615573231,
+            1731211886,
+            0
+          ],
+          [
+            3041712679,
+            3,
+            0
+          ]
+        ],
+        "observation": "83cb41657481631b472acac22dc3e8a700c43c8ff05ca11a7fff8b1e7cd88f2a",
+        "elapsedMs": 111.71670900000026,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0.11079162500001871,
+          "beliefRequests": 0,
+          "uniformRequests": 1
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "bid-switch-t1-case2-2",
+      "cards": [
+        3,
+        17,
+        39,
+        25,
+        51,
+        35,
+        32,
+        19,
+        45,
+        30,
+        46,
+        16,
+        22,
+        20,
+        48,
+        10,
+        6,
+        9,
+        0,
+        2,
+        34,
+        50,
+        40,
+        12,
+        43,
+        44,
+        8,
+        4,
+        27,
+        11,
+        13,
+        18,
+        5,
+        47,
+        28,
+        23,
+        14,
+        21,
+        41,
+        38,
+        15,
+        36,
+        24,
+        7,
+        31,
+        1,
+        42,
+        37,
+        49,
+        33,
+        29,
+        26
+      ],
+      "dealer": 2,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        85,
+        97
+      ],
+      "context": [
+        [
+          2081979132,
+          1899827518,
+          0
+        ],
+        [
+          1153016768,
+          3277588901,
+          0
+        ],
+        [
+          3103747222,
+          1662531713,
+          0
+        ],
+        [
+          1145301335,
+          2849903957,
+          0
+        ]
+      ],
+      "humanSeats": [
+        0,
+        2
+      ],
+      "phase": 0,
+      "trick": 1,
+      "previousAction": 95,
+      "switched": true,
+      "priced": 3,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "bid-switch",
+      "seat": 1,
+      "expected": {
+        "action": 92,
+        "values": {
+          "92": 0.007323011464904994,
+          "95": 0.005687367753125727,
+          "96": 0.0027552062820177525
+        },
+        "before": [
+          [
+            2081979132,
+            1899827518,
+            0
+          ],
+          [
+            1153016768,
+            3277588901,
+            0
+          ],
+          [
+            3103747222,
+            1662531713,
+            0
+          ],
+          [
+            1145301335,
+            2849903957,
+            0
+          ]
+        ],
+        "after": [
+          [
+            2081979132,
+            1899827518,
+            0
+          ],
+          [
+            2138830613,
+            439562423,
+            0
+          ],
+          [
+            3103747222,
+            1662531713,
+            0
+          ],
+          [
+            1145301335,
+            2849903957,
+            0
+          ]
+        ],
+        "observation": "6a01f0fd0e98960c8ad54a29668b39dde5078e6faa8b693de9f46b364edf4f88",
+        "elapsedMs": 147.64329199999338,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0.14631316700001662,
+          "beliefRequests": 0,
+          "uniformRequests": 1
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "bid-switch-t1-case4-0",
+      "cards": [
+        26,
+        11,
+        15,
+        33,
+        6,
+        27,
+        12,
+        24,
+        51,
+        14,
+        30,
+        35,
+        16,
+        9,
+        37,
+        45,
+        7,
+        50,
+        0,
+        19,
+        38,
+        23,
+        40,
+        34,
+        29,
+        48,
+        22,
+        18,
+        39,
+        5,
+        25,
+        20,
+        4,
+        8,
+        3,
+        28,
+        43,
+        47,
+        36,
+        32,
+        17,
+        10,
+        13,
+        2,
+        44,
+        49,
+        31,
+        41,
+        1,
+        46,
+        21,
+        42
+      ],
+      "dealer": 0,
+      "score": [
+        20,
+        0
+      ],
+      "prefix": [],
+      "context": [
+        [
+          1325510521,
+          313352044,
+          0
+        ],
+        [
+          2415951163,
+          775740832,
+          0
+        ],
+        [
+          2816472082,
+          2235654976,
+          0
+        ],
+        [
+          2221924377,
+          4085318576,
+          0
+        ]
+      ],
+      "humanSeats": [
+        0
+      ],
+      "phase": 0,
+      "trick": 1,
+      "previousAction": 111,
+      "switched": true,
+      "priced": 3,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "bid-switch",
+      "seat": 1,
+      "expected": {
+        "action": 123,
+        "values": {
+          "92": -0.018968621036037803,
+          "111": -0.009272632538340986,
+          "123": -0.019966212450526655
+        },
+        "before": [
+          [
+            1325510521,
+            313352044,
+            0
+          ],
+          [
+            2415951163,
+            775740832,
+            0
+          ],
+          [
+            2816472082,
+            2235654976,
+            0
+          ],
+          [
+            2221924377,
+            4085318576,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1325510521,
+            313352044,
+            0
+          ],
+          [
+            2741254735,
+            1140692255,
+            0
+          ],
+          [
+            2816472082,
+            2235654976,
+            0
+          ],
+          [
+            2221924377,
+            4085318576,
+            0
+          ]
+        ],
+        "observation": "1b158303c7d7e18784221d79b9ae41f3e0d65c8183b3d54b2eed8805bcc2e824",
+        "elapsedMs": 148.35812499999884,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0.14720512499999927,
+          "beliefRequests": 0,
+          "uniformRequests": 1
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "card-switch-t1-case0-8",
+      "cards": [
+        8,
+        12,
+        42,
+        39,
+        27,
+        46,
+        24,
+        20,
+        28,
+        34,
+        19,
+        48,
+        51,
+        7,
+        11,
+        13,
+        1,
+        26,
+        29,
+        47,
+        4,
+        31,
+        50,
+        35,
+        15,
+        25,
+        0,
+        49,
+        5,
+        22,
+        30,
+        45,
+        33,
+        23,
+        43,
+        44,
+        3,
+        9,
+        18,
+        6,
+        32,
+        2,
+        40,
+        17,
+        36,
+        41,
+        37,
+        38,
+        14,
+        10,
+        16,
+        21
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        81,
+        97,
+        84,
+        123,
+        156,
+        156,
+        37,
+        28
+      ],
+      "context": [
+        [
+          3148002219,
+          412183442,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          1615573231,
+          1731211886,
+          0
+        ],
+        [
+          479737137,
+          3231033189,
+          0
+        ]
+      ],
+      "humanSeats": [],
+      "phase": 1,
+      "trick": 1,
+      "previousAction": 29,
+      "switched": true,
+      "priced": 0,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "card-switch",
+      "seat": 1,
+      "expected": {
+        "action": 31,
+        "values": {},
+        "before": [
+          [
+            3148002219,
+            412183442,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            1615573231,
+            1731211886,
+            0
+          ],
+          [
+            479737137,
+            3231033189,
+            0
+          ]
+        ],
+        "after": [
+          [
+            3148002219,
+            412183442,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            1615573231,
+            1731211886,
+            0
+          ],
+          [
+            479737137,
+            3231033189,
+            0
+          ]
+        ],
+        "observation": "c55261ddd94a2acce98a7ecb221352ccabaa002d410e7787aa628754d95646c6",
+        "elapsedMs": 1.1000000000058208,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "card-switch-t3-case1-13",
+      "cards": [
+        16,
+        45,
+        35,
+        33,
+        24,
+        22,
+        12,
+        39,
+        18,
+        11,
+        51,
+        5,
+        46,
+        47,
+        4,
+        20,
+        1,
+        6,
+        0,
+        15,
+        42,
+        28,
+        36,
+        14,
+        41,
+        38,
+        19,
+        27,
+        3,
+        13,
+        31,
+        37,
+        50,
+        26,
+        8,
+        23,
+        40,
+        48,
+        17,
+        29,
+        30,
+        7,
+        49,
+        43,
+        32,
+        44,
+        2,
+        21,
+        10,
+        9,
+        25,
+        34
+      ],
+      "dealer": 1,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        92,
+        82,
+        109,
+        156,
+        156,
+        10,
+        11,
+        4,
+        3,
+        16,
+        14,
+        23,
+        25
+      ],
+      "context": [
+        [
+          795601576,
+          153614959,
+          0
+        ],
+        [
+          983438721,
+          317677980,
+          0
+        ],
+        [
+          1417882434,
+          983402066,
+          0
+        ],
+        [
+          53997806,
+          2735344375,
+          0
+        ]
+      ],
+      "humanSeats": [
+        0
+      ],
+      "phase": 1,
+      "trick": 3,
+      "previousAction": 2,
+      "switched": true,
+      "priced": 3,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "card-switch",
+      "seat": 3,
+      "expected": {
+        "action": 32,
+        "values": {
+          "29": -0.0044329903612378985,
+          "30": -0.00585936225252226,
+          "32": -0.0027832603955175728
+        },
+        "before": [
+          [
+            795601576,
+            153614959,
+            0
+          ],
+          [
+            983438721,
+            317677980,
+            0
+          ],
+          [
+            1417882434,
+            983402066,
+            0
+          ],
+          [
+            53997806,
+            2735344375,
+            0
+          ]
+        ],
+        "after": [
+          [
+            795601576,
+            153614959,
+            0
+          ],
+          [
+            983438721,
+            317677980,
+            0
+          ],
+          [
+            1417882434,
+            983402066,
+            0
+          ],
+          [
+            2273900547,
+            4177459994,
+            0
+          ]
+        ],
+        "observation": "f6aa91abda1715a0f8d267c97b82f501406669341ff119954b810d47d8eff5c6",
+        "elapsedMs": 127.90950000000885,
+        "profile": {
+          "draw": 0.00023541699999896082,
+          "historyAndNetwork": 0.030944125000019085,
+          "resample": 0.000002625000007583367,
+          "beliefRollouts": 0.09593945899999312,
+          "uniformRollouts": 0,
+          "beliefRequests": 1,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 256,
+          "rowsScored": 1983,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 1,
+          "replays": 512,
+          "rowsPlain": 1983,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "card-switch-t7-case2-30",
+      "cards": [
+        3,
+        17,
+        39,
+        25,
+        51,
+        35,
+        32,
+        19,
+        45,
+        30,
+        46,
+        16,
+        22,
+        20,
+        48,
+        10,
+        6,
+        9,
+        0,
+        2,
+        34,
+        50,
+        40,
+        12,
+        43,
+        44,
+        8,
+        4,
+        27,
+        11,
+        13,
+        18,
+        5,
+        47,
+        28,
+        23,
+        14,
+        21,
+        41,
+        38,
+        15,
+        36,
+        24,
+        7,
+        31,
+        1,
+        42,
+        37,
+        49,
+        33,
+        29,
+        26
+      ],
+      "dealer": 2,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        85,
+        97,
+        92,
+        93,
+        15,
+        17,
+        20,
+        18,
+        34,
+        28,
+        33,
+        32,
+        43,
+        41,
+        49,
+        46,
+        29,
+        35,
+        50,
+        27,
+        3,
+        2,
+        5,
+        1,
+        47,
+        42,
+        51,
+        48,
+        39,
+        40
+      ],
+      "context": [
+        [
+          710530577,
+          2769872735,
+          0
+        ],
+        [
+          3205394281,
+          478442323,
+          0
+        ],
+        [
+          1568338496,
+          2792022797,
+          0
+        ],
+        [
+          1714366614,
+          447764670,
+          0
+        ]
+      ],
+      "humanSeats": [
+        0,
+        2
+      ],
+      "phase": 1,
+      "trick": 7,
+      "previousAction": 8,
+      "switched": true,
+      "priced": 0,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "card-switch",
+      "seat": 2,
+      "expected": {
+        "action": 11,
+        "values": {},
+        "before": [
+          [
+            710530577,
+            2769872735,
+            0
+          ],
+          [
+            3205394281,
+            478442323,
+            0
+          ],
+          [
+            1568338496,
+            2792022797,
+            0
+          ],
+          [
+            1714366614,
+            447764670,
+            0
+          ]
+        ],
+        "after": [
+          [
+            710530577,
+            2769872735,
+            0
+          ],
+          [
+            3205394281,
+            478442323,
+            0
+          ],
+          [
+            1568338496,
+            2792022797,
+            0
+          ],
+          [
+            1714366614,
+            447764670,
+            0
+          ]
+        ],
+        "observation": "c22cbafc0134bc1158a5d61527cb4fb6d99b3e7f6e3fea3b09491049f9c8262e",
+        "elapsedMs": 1.0944169999856967,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "card-switch-t12-case2-49",
+      "cards": [
+        3,
+        17,
+        39,
+        25,
+        51,
+        35,
+        32,
+        19,
+        45,
+        30,
+        46,
+        16,
+        22,
+        20,
+        48,
+        10,
+        6,
+        9,
+        0,
+        2,
+        34,
+        50,
+        40,
+        12,
+        43,
+        44,
+        8,
+        4,
+        27,
+        11,
+        13,
+        18,
+        5,
+        47,
+        28,
+        23,
+        14,
+        21,
+        41,
+        38,
+        15,
+        36,
+        24,
+        7,
+        31,
+        1,
+        42,
+        37,
+        49,
+        33,
+        29,
+        26
+      ],
+      "dealer": 2,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        85,
+        97,
+        92,
+        93,
+        15,
+        17,
+        20,
+        18,
+        34,
+        28,
+        33,
+        32,
+        43,
+        41,
+        49,
+        46,
+        29,
+        35,
+        50,
+        27,
+        3,
+        2,
+        5,
+        1,
+        47,
+        42,
+        51,
+        48,
+        39,
+        40,
+        11,
+        24,
+        44,
+        8,
+        7,
+        45,
+        30,
+        6,
+        4,
+        26,
+        16,
+        0,
+        21,
+        38,
+        13,
+        31,
+        19,
+        12,
+        22
+      ],
+      "context": [
+        [
+          1159497531,
+          1854149187,
+          0
+        ],
+        [
+          3059799976,
+          3293116006,
+          0
+        ],
+        [
+          2017305450,
+          1876299249,
+          0
+        ],
+        [
+          2163333568,
+          3827008418,
+          0
+        ]
+      ],
+      "humanSeats": [
+        0,
+        2
+      ],
+      "phase": 1,
+      "trick": 12,
+      "previousAction": 10,
+      "switched": true,
+      "priced": 2,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "card-switch",
+      "seat": 1,
+      "expected": {
+        "action": 9,
+        "values": {
+          "9": 0.039427418261766434,
+          "10": 0.039427418261766434
+        },
+        "before": [
+          [
+            1159497531,
+            1854149187,
+            0
+          ],
+          [
+            3059799976,
+            3293116006,
+            0
+          ],
+          [
+            2017305450,
+            1876299249,
+            0
+          ],
+          [
+            2163333568,
+            3827008418,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1159497531,
+            1854149187,
+            0
+          ],
+          [
+            1058006717,
+            3872686747,
+            0
+          ],
+          [
+            2017305450,
+            1876299249,
+            0
+          ],
+          [
+            2163333568,
+            3827008418,
+            0
+          ]
+        ],
+        "observation": "a33df3f65f1cdb135363383fcd22c7fa31edea2c985a3df8e499b01da3d41c33",
+        "elapsedMs": 6.259874999988824,
+        "profile": {
+          "draw": 0.00005350000000703403,
+          "historyAndNetwork": 0.0013253330000111418,
+          "resample": 0.0000029580000102669146,
+          "beliefRollouts": 0.004121958000013137,
+          "uniformRollouts": 0,
+          "beliefRequests": 1,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 256,
+          "rowsScored": 80,
+          "keysScored": 7,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 1,
+          "replays": 7,
+          "rowsPlain": 8704,
+          "keySearches": 1
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "card-switch-t10-case3-40",
+      "cards": [
+        12,
+        51,
+        47,
+        36,
+        15,
+        39,
+        28,
+        4,
+        18,
+        24,
+        16,
+        50,
+        10,
+        13,
+        38,
+        26,
+        45,
+        20,
+        9,
+        42,
+        2,
+        7,
+        27,
+        5,
+        29,
+        48,
+        40,
+        19,
+        14,
+        22,
+        37,
+        33,
+        34,
+        35,
+        31,
+        8,
+        32,
+        0,
+        17,
+        46,
+        30,
+        44,
+        21,
+        3,
+        49,
+        43,
+        1,
+        25,
+        41,
+        11,
+        23,
+        6
+      ],
+      "dealer": 3,
+      "score": [
+        20,
+        0
+      ],
+      "prefix": [
+        108,
+        156,
+        156,
+        43,
+        39,
+        48,
+        40,
+        45,
+        17,
+        46,
+        47,
+        36,
+        26,
+        37,
+        30,
+        34,
+        1,
+        28,
+        27,
+        31,
+        3,
+        15,
+        38,
+        42,
+        0,
+        44,
+        50,
+        4,
+        2,
+        8,
+        11,
+        41,
+        51,
+        20,
+        19,
+        10,
+        5,
+        14,
+        6,
+        12
+      ],
+      "context": [
+        [
+          828012132,
+          2167300153,
+          0
+        ],
+        [
+          1420954385,
+          188669754,
+          0
+        ],
+        [
+          523298045,
+          1656084236,
+          0
+        ],
+        [
+          2221924377,
+          4085318576,
+          0
+        ]
+      ],
+      "humanSeats": [],
+      "phase": 1,
+      "trick": 10,
+      "previousAction": 9,
+      "switched": true,
+      "priced": 2,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "card-switch",
+      "seat": 1,
+      "expected": {
+        "action": 7,
+        "values": {
+          "7": -0.03856346232350916,
+          "9": -0.03856346232350916
+        },
+        "before": [
+          [
+            828012132,
+            2167300153,
+            0
+          ],
+          [
+            1420954385,
+            188669754,
+            0
+          ],
+          [
+            523298045,
+            1656084236,
+            0
+          ],
+          [
+            2221924377,
+            4085318576,
+            0
+          ]
+        ],
+        "after": [
+          [
+            828012132,
+            2167300153,
+            0
+          ],
+          [
+            1372422950,
+            1126894315,
+            0
+          ],
+          [
+            523298045,
+            1656084236,
+            0
+          ],
+          [
+            2221924377,
+            4085318576,
+            0
+          ]
+        ],
+        "observation": "d71c663718f260743b609c36e1fb6dd782acef391b9f2129a2d427b51a30553b",
+        "elapsedMs": 32.90595799998846,
+        "profile": {
+          "draw": 0.00007108299999458723,
+          "historyAndNetwork": 0.01615391699999691,
+          "resample": 0.000003458000009004536,
+          "beliefRollouts": 0.01590145899999129,
+          "uniformRollouts": 0,
+          "beliefRequests": 1,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 256,
+          "rowsScored": 1022,
+          "keysScored": 127,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 1,
+          "replays": 127,
+          "rowsPlain": 6004,
+          "keySearches": 1
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "card-switch-t7-case4-29",
+      "cards": [
+        26,
+        11,
+        15,
+        33,
+        6,
+        27,
+        12,
+        24,
+        51,
+        14,
+        30,
+        35,
+        16,
+        9,
+        37,
+        45,
+        7,
+        50,
+        0,
+        19,
+        38,
+        23,
+        40,
+        34,
+        29,
+        48,
+        22,
+        18,
+        39,
+        5,
+        25,
+        20,
+        4,
+        8,
+        3,
+        28,
+        43,
+        47,
+        36,
+        32,
+        17,
+        10,
+        13,
+        2,
+        44,
+        49,
+        31,
+        41,
+        1,
+        46,
+        21,
+        42
+      ],
+      "dealer": 0,
+      "score": [
+        20,
+        0
+      ],
+      "prefix": [
+        123,
+        156,
+        156,
+        30,
+        29,
+        36,
+        32,
+        28,
+        31,
+        33,
+        34,
+        37,
+        3,
+        17,
+        27,
+        40,
+        43,
+        49,
+        51,
+        35,
+        38,
+        5,
+        21,
+        48,
+        39,
+        42,
+        6,
+        50,
+        47
+      ],
+      "context": [
+        [
+          73932200,
+          4134321182,
+          0
+        ],
+        [
+          2741254735,
+          1140692255,
+          0
+        ],
+        [
+          2803724092,
+          2899783948,
+          0
+        ],
+        [
+          3458822211,
+          1385204475,
+          0
+        ]
+      ],
+      "humanSeats": [
+        0
+      ],
+      "phase": 1,
+      "trick": 7,
+      "previousAction": 44,
+      "switched": true,
+      "priced": 0,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "card-switch",
+      "seat": 3,
+      "expected": {
+        "action": 41,
+        "values": {},
+        "before": [
+          [
+            73932200,
+            4134321182,
+            0
+          ],
+          [
+            2741254735,
+            1140692255,
+            0
+          ],
+          [
+            2803724092,
+            2899783948,
+            0
+          ],
+          [
+            3458822211,
+            1385204475,
+            0
+          ]
+        ],
+        "after": [
+          [
+            73932200,
+            4134321182,
+            0
+          ],
+          [
+            2741254735,
+            1140692255,
+            0
+          ],
+          [
+            2803724092,
+            2899783948,
+            0
+          ],
+          [
+            3458822211,
+            1385204475,
+            0
+          ]
+        ],
+        "observation": "e4825b9e848e1762eeaba3e9ce764d8f453ede83c1ce2a562edf9768f4fd0f12",
+        "elapsedMs": 1.0808339999930467,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "card-switch-t3-case5-16",
+      "cards": [
+        14,
+        21,
+        42,
+        0,
+        50,
+        25,
+        11,
+        10,
+        9,
+        32,
+        44,
+        46,
+        38,
+        28,
+        41,
+        13,
+        34,
+        27,
+        8,
+        15,
+        36,
+        2,
+        22,
+        24,
+        37,
+        18,
+        31,
+        30,
+        35,
+        23,
+        49,
+        33,
+        45,
+        20,
+        3,
+        6,
+        47,
+        17,
+        5,
+        26,
+        29,
+        40,
+        16,
+        7,
+        4,
+        51,
+        12,
+        39,
+        48,
+        19,
+        43,
+        1
+      ],
+      "dealer": 1,
+      "score": [
+        20,
+        0
+      ],
+      "prefix": [
+        97,
+        92,
+        118,
+        156,
+        156,
+        39,
+        42,
+        41,
+        45,
+        30,
+        26,
+        38,
+        27,
+        9,
+        2,
+        5
+      ],
+      "context": [
+        [
+          619205905,
+          2746086138,
+          0
+        ],
+        [
+          297516867,
+          2365215233,
+          0
+        ],
+        [
+          2387923813,
+          130287768,
+          0
+        ],
+        [
+          1213423490,
+          1271346800,
+          0
+        ]
+      ],
+      "humanSeats": [
+        0,
+        2
+      ],
+      "phase": 1,
+      "trick": 3,
+      "previousAction": 1,
+      "switched": true,
+      "priced": 2,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "card-switch",
+      "seat": 3,
+      "expected": {
+        "action": 12,
+        "values": {
+          "1": -0.03365019289776683,
+          "12": -0.027542416471987963
+        },
+        "before": [
+          [
+            619205905,
+            2746086138,
+            0
+          ],
+          [
+            297516867,
+            2365215233,
+            0
+          ],
+          [
+            2387923813,
+            130287768,
+            0
+          ],
+          [
+            1213423490,
+            1271346800,
+            0
+          ]
+        ],
+        "after": [
+          [
+            619205905,
+            2746086138,
+            0
+          ],
+          [
+            297516867,
+            2365215233,
+            0
+          ],
+          [
+            2387923813,
+            130287768,
+            0
+          ],
+          [
+            934034583,
+            852013973,
+            0
+          ]
+        ],
+        "observation": "832c480d5b52b94d3e705814e3b6c260e66c98fcc119aaec4b8e84ada5233ab0",
+        "elapsedMs": 98.04320799998823,
+        "profile": {
+          "draw": 0.00023500000000353793,
+          "historyAndNetwork": 0.04203562500001112,
+          "resample": 0.0000030830000241621747,
+          "beliefRollouts": 0.05505487499999617,
+          "uniformRollouts": 0,
+          "beliefRequests": 1,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 256,
+          "rowsScored": 2696,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 1,
+          "replays": 512,
+          "rowsPlain": 2696,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "card-switch-t3-case7-15",
+      "cards": [
+        25,
+        39,
+        9,
+        1,
+        3,
+        45,
+        15,
+        6,
+        31,
+        35,
+        30,
+        10,
+        37,
+        12,
+        2,
+        27,
+        29,
+        5,
+        49,
+        24,
+        19,
+        42,
+        0,
+        51,
+        23,
+        34,
+        28,
+        41,
+        18,
+        22,
+        14,
+        40,
+        33,
+        32,
+        16,
+        48,
+        47,
+        50,
+        11,
+        21,
+        26,
+        44,
+        20,
+        46,
+        7,
+        17,
+        43,
+        4,
+        13,
+        36,
+        38,
+        8
+      ],
+      "dealer": 1,
+      "score": [
+        20,
+        0
+      ],
+      "prefix": [
+        92,
+        95,
+        82,
+        106,
+        156,
+        156,
+        3,
+        2,
+        11,
+        4,
+        41,
+        44,
+        45,
+        49,
+        23
+      ],
+      "context": [
+        [
+          2198824890,
+          1876567351,
+          0
+        ],
+        [
+          3233675829,
+          1888878630,
+          0
+        ],
+        [
+          2999638637,
+          643800707,
+          0
+        ],
+        [
+          84068159,
+          1347728389,
+          0
+        ]
+      ],
+      "humanSeats": [
+        0
+      ],
+      "phase": 1,
+      "trick": 3,
+      "previousAction": 16,
+      "switched": true,
+      "priced": 2,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "card-switch",
+      "seat": 2,
+      "expected": {
+        "action": 14,
+        "values": {
+          "14": -0.010230710729956627,
+          "16": -0.01052350498503074
+        },
+        "before": [
+          [
+            2198824890,
+            1876567351,
+            0
+          ],
+          [
+            3233675829,
+            1888878630,
+            0
+          ],
+          [
+            2999638637,
+            643800707,
+            0
+          ],
+          [
+            84068159,
+            1347728389,
+            0
+          ]
+        ],
+        "after": [
+          [
+            2198824890,
+            1876567351,
+            0
+          ],
+          [
+            3233675829,
+            1888878630,
+            0
+          ],
+          [
+            3969895554,
+            1155192103,
+            0
+          ],
+          [
+            84068159,
+            1347728389,
+            0
+          ]
+        ],
+        "observation": "7a74ed103a027354e6754a48b1f37ac2e205b24d987e638749d853aaa2f6ddd6",
+        "elapsedMs": 83.17095800000243,
+        "profile": {
+          "draw": 0.0002596670000230006,
+          "historyAndNetwork": 0.038607665999990104,
+          "resample": 0.0000031249999778992787,
+          "beliefRollouts": 0.0431166669999925,
+          "uniformRollouts": 0,
+          "beliefRequests": 1,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 256,
+          "rowsScored": 2456,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 1,
+          "replays": 512,
+          "rowsPlain": 2456,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "late-kept-t10-case0-42",
+      "cards": [
+        8,
+        12,
+        42,
+        39,
+        27,
+        46,
+        24,
+        20,
+        28,
+        34,
+        19,
+        48,
+        51,
+        7,
+        11,
+        13,
+        1,
+        26,
+        29,
+        47,
+        4,
+        31,
+        50,
+        35,
+        15,
+        25,
+        0,
+        49,
+        5,
+        22,
+        30,
+        45,
+        33,
+        23,
+        43,
+        44,
+        3,
+        9,
+        18,
+        6,
+        32,
+        2,
+        40,
+        17,
+        36,
+        41,
+        37,
+        38,
+        14,
+        10,
+        16,
+        21
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        81,
+        97,
+        84,
+        123,
+        156,
+        156,
+        37,
+        28,
+        31,
+        30,
+        36,
+        27,
+        26,
+        33,
+        38,
+        34,
+        35,
+        3,
+        32,
+        8,
+        29,
+        43,
+        2,
+        12,
+        4,
+        0,
+        39,
+        50,
+        45,
+        41,
+        11,
+        5,
+        6,
+        42,
+        1,
+        9,
+        10,
+        46,
+        17,
+        19,
+        25,
+        18
+      ],
+      "context": [
+        [
+          3850862100,
+          1244050665,
+          0
+        ],
+        [
+          564181154,
+          2319661175,
+          0
+        ],
+        [
+          3228166723,
+          3272886412,
+          0
+        ],
+        [
+          3184390277,
+          3483329671,
+          0
+        ]
+      ],
+      "humanSeats": [],
+      "phase": 1,
+      "trick": 10,
+      "previousAction": 7,
+      "switched": false,
+      "priced": 0,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "late-kept",
+      "seat": 1,
+      "expected": {
+        "action": 7,
+        "values": {},
+        "before": [
+          [
+            3850862100,
+            1244050665,
+            0
+          ],
+          [
+            564181154,
+            2319661175,
+            0
+          ],
+          [
+            3228166723,
+            3272886412,
+            0
+          ],
+          [
+            3184390277,
+            3483329671,
+            0
+          ]
+        ],
+        "after": [
+          [
+            3850862100,
+            1244050665,
+            0
+          ],
+          [
+            564181154,
+            2319661175,
+            0
+          ],
+          [
+            3228166723,
+            3272886412,
+            0
+          ],
+          [
+            3184390277,
+            3483329671,
+            0
+          ]
+        ],
+        "observation": "15941f3cd45cb85e5311e851f2e4c975f67a98f0cc629bcda07ec34f38e38afd",
+        "elapsedMs": 92.03962500000489,
+        "profile": {
+          "draw": 0.00011175000000207547,
+          "historyAndNetwork": 0.07985791699999822,
+          "resample": 0.0000027090000003227033,
+          "beliefRollouts": 0.010925415999992083,
+          "uniformRollouts": 0,
+          "beliefRequests": 1,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 256,
+          "rowsScored": 4962,
+          "keysScored": 600,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 1,
+          "replays": 600,
+          "rowsPlain": 6359,
+          "keySearches": 1
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "late-kept-t12-case3-49",
+      "cards": [
+        12,
+        51,
+        47,
+        36,
+        15,
+        39,
+        28,
+        4,
+        18,
+        24,
+        16,
+        50,
+        10,
+        13,
+        38,
+        26,
+        45,
+        20,
+        9,
+        42,
+        2,
+        7,
+        27,
+        5,
+        29,
+        48,
+        40,
+        19,
+        14,
+        22,
+        37,
+        33,
+        34,
+        35,
+        31,
+        8,
+        32,
+        0,
+        17,
+        46,
+        30,
+        44,
+        21,
+        3,
+        49,
+        43,
+        1,
+        25,
+        41,
+        11,
+        23,
+        6
+      ],
+      "dealer": 3,
+      "score": [
+        20,
+        0
+      ],
+      "prefix": [
+        108,
+        156,
+        156,
+        43,
+        39,
+        48,
+        40,
+        45,
+        17,
+        46,
+        47,
+        36,
+        26,
+        37,
+        30,
+        34,
+        1,
+        28,
+        27,
+        31,
+        3,
+        15,
+        38,
+        42,
+        0,
+        44,
+        50,
+        4,
+        2,
+        8,
+        11,
+        41,
+        51,
+        20,
+        19,
+        10,
+        5,
+        14,
+        6,
+        12,
+        7,
+        22,
+        21,
+        16,
+        13,
+        33,
+        23,
+        49,
+        18
+      ],
+      "context": [
+        [
+          1325510521,
+          313352044,
+          0
+        ],
+        [
+          1372422950,
+          1126894315,
+          0
+        ],
+        [
+          2816472082,
+          2235654976,
+          0
+        ],
+        [
+          2221924377,
+          4085318576,
+          0
+        ]
+      ],
+      "humanSeats": [],
+      "phase": 1,
+      "trick": 12,
+      "previousAction": 9,
+      "switched": false,
+      "priced": 2,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "late-kept",
+      "seat": 1,
+      "expected": {
+        "action": 9,
+        "values": {
+          "9": -0.014277376583777368,
+          "29": -0.014277376583777368
+        },
+        "before": [
+          [
+            1325510521,
+            313352044,
+            0
+          ],
+          [
+            1372422950,
+            1126894315,
+            0
+          ],
+          [
+            2816472082,
+            2235654976,
+            0
+          ],
+          [
+            2221924377,
+            4085318576,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1325510521,
+            313352044,
+            0
+          ],
+          [
+            2415951163,
+            775740832,
+            0
+          ],
+          [
+            2816472082,
+            2235654976,
+            0
+          ],
+          [
+            2221924377,
+            4085318576,
+            0
+          ]
+        ],
+        "observation": "02aefb2e18df5dae68c4138468eb27660d1042ab4ab05bfbfb0efb736e2d5e08",
+        "elapsedMs": 4.338208000001032,
+        "profile": {
+          "draw": 0.000051458000001503024,
+          "historyAndNetwork": 0.0009312919999899805,
+          "resample": 0.000004833000019743849,
+          "beliefRollouts": 0.002167041000006975,
+          "uniformRollouts": 0,
+          "beliefRequests": 1,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 256,
+          "rowsScored": 51,
+          "keysScored": 5,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 1,
+          "replays": 5,
+          "rowsPlain": 7680,
+          "keySearches": 1
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "sooli-offer-switch-t1-seeded6-2",
+      "cards": [
+        9,
+        18,
+        34,
+        48,
+        17,
+        30,
+        24,
+        29,
+        50,
+        25,
+        37,
+        1,
+        23,
+        8,
+        13,
+        31,
+        49,
+        5,
+        41,
+        27,
+        10,
+        16,
+        12,
+        0,
+        42,
+        33,
+        15,
+        2,
+        6,
+        14,
+        11,
+        43,
+        26,
+        39,
+        38,
+        21,
+        19,
+        3,
+        28,
+        51,
+        45,
+        47,
+        44,
+        36,
+        20,
+        40,
+        22,
+        7,
+        32,
+        46,
+        4,
+        35
+      ],
+      "dealer": 2,
+      "score": [
+        0,
+        32
+      ],
+      "prefix": [
+        98,
+        105
+      ],
+      "context": [
+        [
+          3086040257,
+          556913808,
+          0
+        ],
+        [
+          1015502600,
+          1413620490,
+          0
+        ],
+        [
+          489820616,
+          1787667365,
+          0
+        ],
+        [
+          2295761360,
+          1735541557,
+          0
+        ]
+      ],
+      "humanSeats": [],
+      "phase": 3,
+      "trick": 1,
+      "previousAction": 156,
+      "switched": true,
+      "priced": 0,
+      "seeded": 6,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "sooli-offer-switch",
+      "seat": 1,
+      "expected": {
+        "action": 157,
+        "values": {},
+        "before": [
+          [
+            3086040257,
+            556913808,
+            0
+          ],
+          [
+            1015502600,
+            1413620490,
+            0
+          ],
+          [
+            489820616,
+            1787667365,
+            0
+          ],
+          [
+            2295761360,
+            1735541557,
+            0
+          ]
+        ],
+        "after": [
+          [
+            3086040257,
+            556913808,
+            0
+          ],
+          [
+            1789316944,
+            1147593093,
+            0
+          ],
+          [
+            489820616,
+            1787667365,
+            0
+          ],
+          [
+            2295761360,
+            1735541557,
+            0
+          ]
+        ],
+        "observation": "e45309a93fa93f56232efc40b2b2f27161c6fbd92c058934dade28846cfa2a8b",
+        "elapsedMs": 366.804999999993,
+        "profile": {
+          "draw": 0.002017584000014949,
+          "historyAndNetwork": 0.06559570799998937,
+          "resample": 0.000023166999994828075,
+          "beliefRollouts": 0.29903808299999923,
+          "uniformRollouts": 0,
+          "beliefRequests": 1,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 2048,
+          "rowsScored": 4096,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 1,
+          "replays": 2048,
+          "rowsPlain": 4096,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "sooli-offer-switch-t1-seeded10-5",
+      "cards": [
+        49,
+        46,
+        23,
+        37,
+        3,
+        24,
+        40,
+        34,
+        6,
+        20,
+        26,
+        43,
+        13,
+        12,
+        31,
+        15,
+        19,
+        48,
+        16,
+        5,
+        41,
+        27,
+        11,
+        45,
+        39,
+        22,
+        30,
+        0,
+        32,
+        10,
+        4,
+        42,
+        29,
+        36,
+        51,
+        35,
+        14,
+        25,
+        7,
+        44,
+        9,
+        8,
+        18,
+        28,
+        17,
+        21,
+        50,
+        1,
+        33,
+        2,
+        47,
+        38
+      ],
+      "dealer": 2,
+      "score": [
+        0,
+        32
+      ],
+      "prefix": [
+        80,
+        92,
+        97,
+        118,
+        156
+      ],
+      "context": [
+        [
+          3016310648,
+          2754215312,
+          0
+        ],
+        [
+          2480725535,
+          2766175638,
+          0
+        ],
+        [
+          3138248256,
+          2169198753,
+          0
+        ],
+        [
+          1702424955,
+          2270378376,
+          0
+        ]
+      ],
+      "humanSeats": [],
+      "phase": 3,
+      "trick": 1,
+      "previousAction": 156,
+      "switched": true,
+      "priced": 0,
+      "seeded": 10,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "sooli-offer-switch",
+      "seat": 1,
+      "expected": {
+        "action": 157,
+        "values": {},
+        "before": [
+          [
+            3016310648,
+            2754215312,
+            0
+          ],
+          [
+            2480725535,
+            2766175638,
+            0
+          ],
+          [
+            3138248256,
+            2169198753,
+            0
+          ],
+          [
+            1702424955,
+            2270378376,
+            0
+          ]
+        ],
+        "after": [
+          [
+            3016310648,
+            2754215312,
+            0
+          ],
+          [
+            3349706175,
+            2739498565,
+            0
+          ],
+          [
+            3138248256,
+            2169198753,
+            0
+          ],
+          [
+            1702424955,
+            2270378376,
+            0
+          ]
+        ],
+        "observation": "9efd76ff15acf03567e8fc649cfb136fe29639e516b9738bdf33f567b6b3922c",
+        "elapsedMs": 386.6856249999837,
+        "profile": {
+          "draw": 0.0018767910000008214,
+          "historyAndNetwork": 0.09547404200000642,
+          "resample": 0.000018665999988343174,
+          "beliefRollouts": 0.28919720799999027,
+          "uniformRollouts": 0,
+          "beliefRequests": 1,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 2048,
+          "rowsScored": 6144,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 1,
+          "replays": 2048,
+          "rowsPlain": 6144,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "sooli-play-switch-t1-case6-7",
+      "cards": [
+        32,
+        13,
+        7,
+        38,
+        21,
+        30,
+        23,
+        34,
+        11,
+        6,
+        37,
+        44,
+        50,
+        24,
+        26,
+        3,
+        0,
+        1,
+        14,
+        51,
+        46,
+        12,
+        40,
+        47,
+        17,
+        8,
+        18,
+        9,
+        22,
+        49,
+        35,
+        45,
+        28,
+        36,
+        2,
+        33,
+        4,
+        42,
+        25,
+        16,
+        29,
+        43,
+        27,
+        31,
+        41,
+        10,
+        20,
+        15,
+        48,
+        19,
+        5,
+        39
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        92,
+        80,
+        93,
+        110,
+        157,
+        182,
+        197
+      ],
+      "context": [
+        [
+          1334813776,
+          2913824389,
+          0
+        ],
+        [
+          3410383990,
+          965303791,
+          0
+        ],
+        [
+          3940942286,
+          2959962126,
+          0
+        ],
+        [
+          72076288,
+          607919735,
+          0
+        ]
+      ],
+      "humanSeats": [
+        0
+      ],
+      "phase": 6,
+      "trick": 1,
+      "previousAction": 38,
+      "switched": true,
+      "priced": 0,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "sooli-play-switch",
+      "seat": 0,
+      "expected": {
+        "action": 6,
+        "values": {},
+        "before": [
+          [
+            1334813776,
+            2913824389,
+            0
+          ],
+          [
+            3410383990,
+            965303791,
+            0
+          ],
+          [
+            3940942286,
+            2959962126,
+            0
+          ],
+          [
+            72076288,
+            607919735,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1334813776,
+            2913824389,
+            0
+          ],
+          [
+            3410383990,
+            965303791,
+            0
+          ],
+          [
+            3940942286,
+            2959962126,
+            0
+          ],
+          [
+            72076288,
+            607919735,
+            0
+          ]
+        ],
+        "observation": "9f7f471ac71b66c8951ac7df689f5612ff6ac8cd825f75bcc7a1d0ccf928b4c1",
+        "elapsedMs": 188.2687080000178,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "sooli-play-switch-t1-seeded6-5",
+      "cards": [
+        9,
+        18,
+        34,
+        48,
+        17,
+        30,
+        24,
+        29,
+        50,
+        25,
+        37,
+        1,
+        23,
+        8,
+        13,
+        31,
+        49,
+        5,
+        41,
+        27,
+        10,
+        16,
+        12,
+        0,
+        42,
+        33,
+        15,
+        2,
+        6,
+        14,
+        11,
+        43,
+        26,
+        39,
+        38,
+        21,
+        19,
+        3,
+        28,
+        51,
+        45,
+        47,
+        44,
+        36,
+        20,
+        40,
+        22,
+        7,
+        32,
+        46,
+        4,
+        35
+      ],
+      "dealer": 2,
+      "score": [
+        0,
+        32
+      ],
+      "prefix": [
+        98,
+        105,
+        157,
+        207,
+        209
+      ],
+      "context": [
+        [
+          3086040257,
+          556913808,
+          0
+        ],
+        [
+          1789316944,
+          1147593093,
+          0
+        ],
+        [
+          489820616,
+          1787667365,
+          0
+        ],
+        [
+          2295761360,
+          1735541557,
+          0
+        ]
+      ],
+      "humanSeats": [],
+      "phase": 6,
+      "trick": 1,
+      "previousAction": 25,
+      "switched": true,
+      "priced": 0,
+      "seeded": 6,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "sooli-play-switch",
+      "seat": 0,
+      "expected": {
+        "action": 1,
+        "values": {},
+        "before": [
+          [
+            3086040257,
+            556913808,
+            0
+          ],
+          [
+            1789316944,
+            1147593093,
+            0
+          ],
+          [
+            489820616,
+            1787667365,
+            0
+          ],
+          [
+            2295761360,
+            1735541557,
+            0
+          ]
+        ],
+        "after": [
+          [
+            3086040257,
+            556913808,
+            0
+          ],
+          [
+            1789316944,
+            1147593093,
+            0
+          ],
+          [
+            489820616,
+            1787667365,
+            0
+          ],
+          [
+            2295761360,
+            1735541557,
+            0
+          ]
+        ],
+        "observation": "47489a04528a93ac14aea1c7b68c4154131e7078ad9bcb352e0a63500a33a018",
+        "elapsedMs": 86.15320899998187,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "sooli-play-switch-t5-seeded6-24",
+      "cards": [
+        9,
+        18,
+        34,
+        48,
+        17,
+        30,
+        24,
+        29,
+        50,
+        25,
+        37,
+        1,
+        23,
+        8,
+        13,
+        31,
+        49,
+        5,
+        41,
+        27,
+        10,
+        16,
+        12,
+        0,
+        42,
+        33,
+        15,
+        2,
+        6,
+        14,
+        11,
+        43,
+        26,
+        39,
+        38,
+        21,
+        19,
+        3,
+        28,
+        51,
+        45,
+        47,
+        44,
+        36,
+        20,
+        40,
+        22,
+        7,
+        32,
+        46,
+        4,
+        35
+      ],
+      "dealer": 2,
+      "score": [
+        0,
+        32
+      ],
+      "prefix": [
+        98,
+        105,
+        157,
+        207,
+        209,
+        1,
+        2,
+        0,
+        3,
+        9,
+        8,
+        48,
+        43,
+        42,
+        50,
+        39,
+        41,
+        29,
+        28,
+        27,
+        25,
+        14,
+        13,
+        11
+      ],
+      "context": [
+        [
+          3086040257,
+          556913808,
+          0
+        ],
+        [
+          1789316944,
+          1147593093,
+          0
+        ],
+        [
+          489820616,
+          1787667365,
+          0
+        ],
+        [
+          2295761360,
+          1735541557,
+          0
+        ]
+      ],
+      "humanSeats": [],
+      "phase": 6,
+      "trick": 5,
+      "previousAction": 37,
+      "switched": true,
+      "priced": 0,
+      "seeded": 6,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "sooli-play-switch",
+      "seat": 0,
+      "expected": {
+        "action": 23,
+        "values": {},
+        "before": [
+          [
+            3086040257,
+            556913808,
+            0
+          ],
+          [
+            1789316944,
+            1147593093,
+            0
+          ],
+          [
+            489820616,
+            1787667365,
+            0
+          ],
+          [
+            2295761360,
+            1735541557,
+            0
+          ]
+        ],
+        "after": [
+          [
+            3086040257,
+            556913808,
+            0
+          ],
+          [
+            1789316944,
+            1147593093,
+            0
+          ],
+          [
+            489820616,
+            1787667365,
+            0
+          ],
+          [
+            2295761360,
+            1735541557,
+            0
+          ]
+        ],
+        "observation": "b05a2a980c027b085ae10154ce250e5475b0ccc723171400a366ba02db7ec3a7",
+        "elapsedMs": 0.9285000000090804,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "sooli-offer-kept-t1-case0-4",
+      "cards": [
+        8,
+        12,
+        42,
+        39,
+        27,
+        46,
+        24,
+        20,
+        28,
+        34,
+        19,
+        48,
+        51,
+        7,
+        11,
+        13,
+        1,
+        26,
+        29,
+        47,
+        4,
+        31,
+        50,
+        35,
+        15,
+        25,
+        0,
+        49,
+        5,
+        22,
+        30,
+        45,
+        33,
+        23,
+        43,
+        44,
+        3,
+        9,
+        18,
+        6,
+        32,
+        2,
+        40,
+        17,
+        36,
+        41,
+        37,
+        38,
+        14,
+        10,
+        16,
+        21
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        81,
+        97,
+        84,
+        123
+      ],
+      "context": [
+        [
+          224483478,
+          3837105522,
+          0
+        ],
+        [
+          1013904227,
+          1,
+          0
+        ],
+        [
+          1615573231,
+          1731211886,
+          0
+        ],
+        [
+          4027526524,
+          1456940821,
+          0
+        ]
+      ],
+      "humanSeats": [],
+      "phase": 3,
+      "trick": 1,
+      "previousAction": 156,
+      "switched": false,
+      "priced": 0,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "sooli-offer-kept",
+      "seat": 1,
+      "expected": {
+        "action": 156,
+        "values": {},
+        "before": [
+          [
+            224483478,
+            3837105522,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            1615573231,
+            1731211886,
+            0
+          ],
+          [
+            4027526524,
+            1456940821,
+            0
+          ]
+        ],
+        "after": [
+          [
+            224483478,
+            3837105522,
+            0
+          ],
+          [
+            1013904227,
+            1,
+            0
+          ],
+          [
+            1615573231,
+            1731211886,
+            0
+          ],
+          [
+            4027526524,
+            1456940821,
+            0
+          ]
+        ],
+        "observation": "2cd47ca301adde51cadefa0d0c365fb0cd0d152ce0ac547d71f9119a61bd011f",
+        "elapsedMs": 467.98004200001014,
+        "profile": {
+          "draw": 0.0017725829999903908,
+          "historyAndNetwork": 0.0897394170000041,
+          "resample": 0.000019625000021505912,
+          "beliefRollouts": 0.37638200000000666,
+          "uniformRollouts": 0,
+          "beliefRequests": 1,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 2048,
+          "rowsScored": 6144,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 1,
+          "replays": 2048,
+          "rowsPlain": 6144,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    },
+    {
+      "name": "sooli-play-kept-t1-case6-5",
+      "cards": [
+        32,
+        13,
+        7,
+        38,
+        21,
+        30,
+        23,
+        34,
+        11,
+        6,
+        37,
+        44,
+        50,
+        24,
+        26,
+        3,
+        0,
+        1,
+        14,
+        51,
+        46,
+        12,
+        40,
+        47,
+        17,
+        8,
+        18,
+        9,
+        22,
+        49,
+        35,
+        45,
+        28,
+        36,
+        2,
+        33,
+        4,
+        42,
+        25,
+        16,
+        29,
+        43,
+        27,
+        31,
+        41,
+        10,
+        20,
+        15,
+        48,
+        19,
+        5,
+        39
+      ],
+      "dealer": 0,
+      "score": [
+        0,
+        0
+      ],
+      "prefix": [
+        92,
+        80,
+        93,
+        110,
+        157
+      ],
+      "context": [
+        [
+          1334813776,
+          2913824389,
+          0
+        ],
+        [
+          3410383990,
+          965303791,
+          0
+        ],
+        [
+          3940942286,
+          2959962126,
+          0
+        ],
+        [
+          72076288,
+          607919735,
+          0
+        ]
+      ],
+      "humanSeats": [
+        0
+      ],
+      "phase": 4,
+      "trick": 1,
+      "previousAction": 182,
+      "switched": false,
+      "priced": 0,
+      "bot": "heidi18",
+      "worlds": 64,
+      "inference": 4,
+      "kind": "sooli-play-kept",
+      "seat": 1,
+      "expected": {
+        "action": 182,
+        "values": {},
+        "before": [
+          [
+            1334813776,
+            2913824389,
+            0
+          ],
+          [
+            3410383990,
+            965303791,
+            0
+          ],
+          [
+            3940942286,
+            2959962126,
+            0
+          ],
+          [
+            72076288,
+            607919735,
+            0
+          ]
+        ],
+        "after": [
+          [
+            1334813776,
+            2913824389,
+            0
+          ],
+          [
+            3410383990,
+            965303791,
+            0
+          ],
+          [
+            3940942286,
+            2959962126,
+            0
+          ],
+          [
+            72076288,
+            607919735,
+            0
+          ]
+        ],
+        "observation": "f74f1a993e7c39b331918ca7682fc7f7b5fcea73a6f7d2757cba63e5c9bc13e5",
+        "elapsedMs": 0.009292000002460554,
+        "profile": {
+          "draw": 0,
+          "historyAndNetwork": 0,
+          "resample": 0,
+          "beliefRollouts": 0,
+          "uniformRollouts": 0,
+          "beliefRequests": 0,
+          "uniformRequests": 0
+        },
+        "counters": {
+          "candidates": 0,
+          "rowsScored": 0,
+          "keysScored": 0,
+          "uniformFallbacks": 0,
+          "replayFailures": 0,
+          "beliefSearches": 0,
+          "replays": 0,
+          "rowsPlain": 0,
+          "keySearches": 0
+        },
+        "heapBytes": 67108864
+      }
+    }
+  ],
+  "late": {
+    "deals": [
+      {
+        "case": 0,
+        "humanSeats": [],
+        "decisions": 58,
+        "found": 17
+      },
+      {
+        "case": 1,
+        "humanSeats": [
+          0
+        ],
+        "decisions": 57,
+        "found": 16
+      },
+      {
+        "case": 2,
+        "humanSeats": [
+          0,
+          2
+        ],
+        "decisions": 56,
+        "found": 18
+      },
+      {
+        "case": 3,
+        "humanSeats": [],
+        "decisions": 55,
+        "found": 20
+      },
+      {
+        "case": 4,
+        "humanSeats": [
+          0
+        ],
+        "decisions": 55,
+        "found": 21
+      },
+      {
+        "case": 5,
+        "humanSeats": [
+          0,
+          2
+        ],
+        "decisions": 57,
+        "found": 19
+      },
+      {
+        "case": 6,
+        "humanSeats": [
+          0
+        ],
+        "decisions": 25,
+        "found": 21
+      },
+      {
+        "case": 7,
+        "humanSeats": [
+          0
+        ],
+        "decisions": 58,
+        "found": 21
+      },
+      {
+        "seeded": 0,
+        "humanSeats": [],
+        "decisions": 55,
+        "found": 2
+      },
+      {
+        "seeded": 1,
+        "humanSeats": [
+          0
+        ],
+        "decisions": 56,
+        "found": 0
+      },
+      {
+        "seeded": 2,
+        "humanSeats": [],
+        "decisions": 56,
+        "found": 0
+      },
+      {
+        "seeded": 3,
+        "humanSeats": [
+          0
+        ],
+        "decisions": 55,
+        "found": 2
+      },
+      {
+        "seeded": 4,
+        "humanSeats": [],
+        "decisions": 58,
+        "found": 2
+      },
+      {
+        "seeded": 5,
+        "humanSeats": [
+          0
+        ],
+        "decisions": 56,
+        "found": 2
+      },
+      {
+        "seeded": 6,
+        "humanSeats": [],
+        "decisions": 32,
+        "found": 28
+      },
+      {
+        "seeded": 7,
+        "humanSeats": [
+          0
+        ],
+        "decisions": 56,
+        "found": 0
+      },
+      {
+        "seeded": 8,
+        "humanSeats": [],
+        "decisions": 56,
+        "found": 0
+      },
+      {
+        "seeded": 9,
+        "humanSeats": [
+          0
+        ],
+        "decisions": 57,
+        "found": 2
+      },
+      {
+        "seeded": 10,
+        "humanSeats": [],
+        "decisions": 20,
+        "found": 15
+      }
+    ],
+    "switches": 16,
+    "kept": 4,
+    "pools": {
+      "bid-switch": 9,
+      "sooli-offer-kept": 24,
+      "card-switch": 55,
+      "late-kept": 57,
+      "sooli-play-kept": 40,
+      "sooli-play-switch": 19,
+      "sooli-offer-switch": 2
+    },
+    "rule": "bid / card / sooli switch vs heidi16 and kept roots",
+    "roots": 20
+  }
+}

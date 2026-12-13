@@ -19,6 +19,15 @@
 
 #include "tuppi_core.h"
 #include "tuppi_mlp.h"
+#include "tuppi_hot.h"
+#ifdef TC_HOT_PROF
+#include <stdio.h>
+#include <stdlib.h>
+extern long tc_hot_solve_nodes;
+static void *hot_shadow;
+static FILE *hot_slog, *hot_sdeals;
+static int hot_slog_init;
+#endif
 
 typedef uint64_t u64;
 #define SM 0x1FFFULL
@@ -183,6 +192,14 @@ static int offer_world(TcDeal *w, uint64_t *rng) {
 // Lead nodes a first-pass solve may spend. Positions the soolaaja loses are
 // usually refuted within a few hundred; proving survival often takes 10^5.
 #define OFFER_QUICK_BUDGET 2000
+// Budget ladder of the offer's solves (hot-path investigation 2026-12-11; speed differential HANDOFF item 2): every
+// undecided world gets the next level's budget in turn, the last level (0) solves in full. The answer depends only on
+// how many worlds survive (each world's survival is a fixed fact; the exchange and the solver draw nothing), so any
+// ladder gives the same decision and leaves the rng where it was. Sooli speed work 2026-12-11: a 100,000 level added
+// (lead nodes -15.5% / -2.6% on two dumped sets of offers; audit_deliverables/tuppi_sooli_speed_20261211).
+#ifndef OFFER_LADDER
+#define OFFER_LADDER 200, 2000, 20000, 100000, 0
+#endif
 
 // Accept when at least half of OFFER_WORLDS sampled worlds survive under
 // perfect-information play. The answer depends only on how many survive, so
@@ -201,7 +218,11 @@ void tc_set_offer_model(const TcMlp *m) { offer_model = m; }
 
 // `need` of the OFFER_WORLDS worlds must survive (the heuristic: half).
 static int offer_need(const TcObs *o, uint64_t *rng, int need) {
-  if (!offer_prefilter(o->hand)) return TC_ACT_SOOLI_DECLINE;
+  HOT_CNT(HK_OFF_CALLS, 1);
+  HOT_T(hp0);
+  const int pre = offer_prefilter(o->hand);
+  HOT_ADD(HS_OFF_PRE, hp0);
+  if (!pre) { HOT_CNT(HK_OFF_PREFAIL, 1); return TC_ACT_SOOLI_DECLINE; }
   if (offer_model) {
     uint8_t f[2048];
     float logit;
@@ -212,24 +233,73 @@ static int offer_need(const TcObs *o, uint64_t *rng, int need) {
   }
   TcDeal w[OFFER_WORLDS];
   int state[OFFER_WORLDS];  // 1 survives, 0 does not, -2 undecided
+  HOT_T(hs0);
   for (int i = 0; i < OFFER_WORLDS; i++)
     if (tc_sample_world(o, rng, &w[i]) != 0) return TC_ACT_SOOLI_DECLINE;
+  HOT_ADD(HS_OFF_SAMPLE, hs0);
+#ifdef TC_HOT_PROF
+  {  // shadow: every world exchanged and fully solved on a private persistent table (log for offline simulation)
+    if (!hot_slog_init) {
+      hot_slog_init = 1;
+      const char *path = getenv("TC_HOT_SOOLI_LOG");
+      if (path) { hot_slog = fopen(path, "wb"); hot_shadow = tc_sooli_table_new(18); }
+      const char *dpath = getenv("TC_HOT_SOOLI_DEALS");  // post-exchange worlds, raw TcDeal (solver bench input)
+      if (dpath) hot_sdeals = fopen(dpath, "wb");
+    }
+    if (hot_slog) {
+      int32_t rec[2 + 3 * OFFER_WORLDS];
+      rec[0] = need; rec[1] = tc_sp_tag;
+      for (int i = 0; i < OFFER_WORLDS; i++) {
+        TcDeal c = w[i];
+        uint64_t unused = 0;
+        if (tc_apply(&c, TC_ACT_SOOLI_ACCEPT) != 0) { rec[2 + 3 * i] = -1; rec[3 + 3 * i] = 0; rec[4 + 3 * i] = 0; continue; }
+        TcObs ob; int bad = 0;
+        for (int step = 0; step < 2 && !bad; step++) { tc_observe(&c, c.cur, &ob); bad = tc_apply(&c, tc_sooli_policy(&ob, &unused)) != 0; }
+        if (bad) { rec[2 + 3 * i] = -1; rec[3 + 3 * i] = 0; rec[4 + 3 * i] = 0; continue; }
+        if (hot_sdeals) fwrite(&c, sizeof c, 1, hot_sdeals);
+        int q = tc_sooli_solve_table(&c, OFFER_QUICK_BUDGET, hot_shadow, 18);
+        long qn = tc_hot_solve_nodes;
+        int r = tc_sooli_solve_table(&c, 0, hot_shadow, 18);
+        rec[2 + 3 * i] = r; rec[3 + 3 * i] = (int32_t)(q == -2 ? -qn : qn); rec[4 + 3 * i] = (int32_t)tc_hot_solve_nodes;
+      }
+      fwrite(rec, sizeof rec, 1, hot_slog);
+    }
+  }
+#endif
   int alive = 0, open = OFFER_WORLDS;
-  for (int pass = 0; pass < 2; pass++) {
+  static const long ladder[] = {OFFER_LADDER};
+  const int levels = (int)(sizeof ladder / sizeof *ladder);
+  for (int pass = 0; pass < levels; pass++) {
     for (int i = 0; i < OFFER_WORLDS; i++) {
-      if (alive >= need) return TC_ACT_SOOLI_ACCEPT;
-      if (alive + open < need) return TC_ACT_SOOLI_DECLINE;
+      if (alive >= need) { HOT_CNT(HK_OFF_ACCEPT, 1); HOT_CNT(HK_OFF_EXITEARLY, open); return TC_ACT_SOOLI_ACCEPT; }
+      if (alive + open < need) { HOT_CNT(HK_OFF_EXITEARLY, open); return TC_ACT_SOOLI_DECLINE; }
       if (pass == 0) {
-        const int r = offer_world(&w[i], rng) != 0 ? 0 : tc_sooli_solve_budget(&w[i], OFFER_QUICK_BUDGET);
+        HOT_T(he0);
+        const int ex = offer_world(&w[i], rng);
+        HOT_ADD(HS_OFF_EXCH, he0); HOT_CNT(HK_OFF_EXCH, 1);
+        HOT_T(hq0);
+        const int r = ex != 0 ? 0 : tc_sooli_solve_budget(&w[i], ladder[0]);
+        HOT_ADD(HS_OFF_SOLVE0, hq0);
+#ifdef TC_HOT_PROF
+        if (ex == 0) { HOT_CNT(HK_OFF_SOLVE0, 1); HOT_CNT(HK_OFF_NODES0, tc_hot_solve_nodes); HOT_CNT(HK_OFF_ABORT0, r == -2); }
+#endif
         state[i] = r == -2 ? -2 : r == 1;
       } else if (state[i] == -2) {
-        state[i] = tc_sooli_solve(&w[i]) == 1;
+        HOT_T(hq1);
+        const int r = tc_sooli_solve_budget(&w[i], ladder[pass]);
+        state[i] = r == -2 ? -2 : r == 1;
+        HOT_ADD(HS_OFF_SOLVE1, hq1);
+        HOT_CNT(HK_OFF_SOLVE1, 1);
+#ifdef TC_HOT_PROF
+        HOT_CNT(HK_OFF_NODES1, tc_hot_solve_nodes);
+#endif
       } else {
         continue;
       }
       if (state[i] != -2) { open--; alive += state[i]; }
     }
   }
+  if (alive >= need) HOT_CNT(HK_OFF_ACCEPT, 1);
   return alive >= need ? TC_ACT_SOOLI_ACCEPT : TC_ACT_SOOLI_DECLINE;
 }
 

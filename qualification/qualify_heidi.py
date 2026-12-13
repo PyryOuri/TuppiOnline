@@ -6,7 +6,10 @@ HostedLiteAgent options "c1h_look": C1H plus the endgame look-ahead, showing fix
 process) against nelli16-hosted-reference.json (nine cursor words; checkpoint lite.v3), and hosted
 Nelli 1.7 (nelli17: the same on the P4 network, HostedLiteAgent model "p4") against
 nelli17-hosted-reference.json, and hosted Nelli 1.8 (nelli18: Nelli 1.7 with root-only Sym2,
-HostedLiteAgent options "c1h_look_sym2" on "p4") against nelli18-hosted-reference.json."""
+HostedLiteAgent options "c1h_look_sym2" on "p4") against nelli18-hosted-reference.json, and hosted Nelli 2.0
+(nelli20, release of 13 December 2026: Nelli 1.8 on the A0 network with searched sooli acceptance at 128 worlds and
+searched sooli play at 64, HostedLiteAgent options "c1h_look_sym2_sooli128" on "a0", showing fix off) against
+nelli20-hosted-reference.json (the six lite deals plus seeded deals that reach sooli offers and sooli play)."""
 import hashlib
 import importlib.util
 import json
@@ -30,8 +33,12 @@ references = {'heidi05': (root / 'qualification/heidi-reference.json', 'v3'),
               'nelli15': (root / 'qualification/nelli15-reference.json', 'sym'),
               'nelli16': (root / 'qualification/nelli16-hosted-reference.json', 'sym'),
               'nelli17': (root / 'qualification/nelli17-hosted-reference.json', 'p4'),
-              'nelli18': (root / 'qualification/nelli18-hosted-reference.json', 'p4')}
-OPTIONS = {'nelli16': 'c1h_look', 'nelli17': 'c1h_look', 'nelli18': 'c1h_look_sym2'}
+              'nelli18': (root / 'qualification/nelli18-hosted-reference.json', 'p4'),
+              'nelli20': (root / 'qualification/nelli20-hosted-reference.json', 'a0')}
+OPTIONS = {'nelli16': 'c1h_look', 'nelli17': 'c1h_look', 'nelli18': 'c1h_look_sym2', 'nelli20': 'c1h_look_sym2_sooli128'}
+# Nelli 2.0's reference adds seeded deals with sooli offers and sooli play to the six lite deals.
+CASES = {'nelli20': 10}
+SOOLI = {'nelli20': {3, 6}}  # phases its reference must reach: the sooli offer and sooli card play
 cards_by_id = {card_to_index(card): card for card in FULL_DECK}
 def split(value): return [value & 0xffffffff, value >> 32]
 def cursors(agents):
@@ -42,7 +49,7 @@ decisions = {}
 with trusted_transitions():
     for bot, (reference, network) in references.items():
         cases = [test for test in json.loads(reference.read_text())['cases'] if test['bot'] == bot]
-        assert len(cases) == 6, bot
+        assert len(cases) == CASES.get(bot, 6), bot
         decisions[bot] = 0
         for test in cases:
             options = OPTIONS.get(bot, 'c1h')
@@ -67,11 +74,15 @@ with trusted_transitions():
                     assert restored.checkpoint() == agents[seat].checkpoint()
                 state = apply_match_action(state, action); decisions[bot] += 1
 assert 'torch' not in sys.modules
-report = {'passed': True, 'cases': {bot: 6 for bot in references}, 'decisions': decisions, 'three_rng_cursors_exact': True,
+for bot, wanted in SOOLI.items():
+    phases = {step['phase'] for test in json.loads(references[bot][0].read_text())['cases'] for step in test['steps'] if 'phase' in step}
+    assert wanted <= phases, (bot, phases)
+report = {'passed': True, 'cases': {bot: CASES.get(bot, 6) for bot in references}, 'decisions': decisions, 'three_rng_cursors_exact': True,
     'continuation_exact': True, 'default_options': 'off', 'torch_imported': False,
     'reference_sha256': {bot: hashlib.sha256(path.read_bytes()).hexdigest() for bot, (path, _) in references.items()},
     'scope': 'Nelli 1.0 (formerly Heidi 0.5), Nelli 1.1 (VRPO4), Nelli 1.5 (vrpo4sym_v1), hosted Nelli 1.6 (C1H_LOOK, '
-             'showing fix off), hosted Nelli 1.7 (C1H_LOOK on P4, fix off) and hosted Nelli 1.8 (C1H_LOOK_SYM2 on P4, fix off) '
+             'showing fix off), hosted Nelli 1.7 (C1H_LOOK on P4, fix off), hosted Nelli 1.8 (C1H_LOOK_SYM2 on P4, fix off) '
+             'and hosted Nelli 2.0 (C1H_LOOK_SYM2_SOOLI128 on A0, fix off) '
              'fixed final-image parity and continuation, '
              'not human strength or Render capacity'}
 (root / 'qualification/heidi-result.json').write_text(json.dumps(report, indent=2) + '\n')

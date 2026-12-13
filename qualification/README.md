@@ -20,3 +20,6 @@
 - `nelli17-hosted-reference.json`: hosted Nelli 1.7 (HostedLiteAgent c1h_look on P4, showing fix off), six deals, checked by `qualify_heidi.py` in the final image.
 - `compact-reference-nelli18.json`: Nelli 1.8 (compact controller mode 8 with Sym2 on models/compact_nelli17, nine context words) roots from the browser WASM, checked by `qualify_compact.py --mode 8` in the final image.
 - `nelli18-hosted-reference.json`: hosted Nelli 1.8 (HostedLiteAgent c1h_look_sym2 on P4, showing fix off), six deals, checked by `qualify_heidi.py` in the final image.
+- `compact-reference-heidi18.json` / `compact-reference-heidi20.json`: Heidi 1.8 / Heidi 2.0 (compact controller mode 7 on models/compact_ha0 with the release settings) roots from the browser WASM, checked by `qualify_compact.py` in the final image.
+- `compact-reference-nelli20.json`: Nelli 2.0 (mode 8, Sym2 and the sooli searches on models/compact_ha0, nine context words) roots from the browser WASM, checked by `qualify_compact.py` in the final image.
+- `nelli20-hosted-reference.json`: hosted Nelli 2.0 (HostedLiteAgent c1h_look_sym2_sooli128 on A0, showing fix off), checked by `qualify_heidi.py` in the final image.

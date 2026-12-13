@@ -116,13 +116,14 @@ def _verified_model_manifest(root: Path, level: str) -> dict:
         # Nelli 1.1 (tuppi_ai_lite_c1h_v2) plays vrpo4_final.lite.npz, Nelli 1.5
         # (tuppi_ai_lite_c1h_v3) vrpo4sym_v1.lite.npz and Nelli 1.6 also its
         # look-ahead's vrpo4sym_small_v1.lite.npz, Nelli 1.7 (tuppi_ai_nelli17_p4sym64_v1)
-        # vrpo4sym_p4.lite.npz, so every lite package lists and verifies them all: no
-        # network is loaded unverified.
+        # vrpo4sym_p4.lite.npz, Nelli 2.0 (tuppi_ai_nelli20_a0sooli_v1) vrpo4sym_a0.lite.npz,
+        # so every lite package lists and verifies them all: no network is loaded unverified.
+        # (Heidi's compact directories are verified by their own manifests at startup.)
         from .hosted_bot import lite_options
         path = lite
         names = set(json.loads(lite.read_text()))
         networks = {"vrpo3_final.lite.npz", "vrpo4_final.lite.npz", "vrpo4sym_v1.lite.npz", "vrpo4sym_small_v1.lite.npz",
-                    "vrpo4sym_p4.lite.npz"}
+                    "vrpo4sym_p4.lite.npz", "vrpo4sym_a0.lite.npz"}
         expected = networks | {"equity_incumbent.json"} if (
             lite_options() != "off" or "equity_incumbent.json" in names) else networks
     else:
@@ -131,7 +132,7 @@ def _verified_model_manifest(root: Path, level: str) -> dict:
         path = full
         expected = {"vrpo1_actor_0504.pt", "vrpo3_final.pt", "equity_incumbent.json", "vrpo3_final.lite.npz",
                     "vrpo4_final.pt", "vrpo4_final.lite.npz", "vrpo4sym_v1.lite.npz", "vrpo4sym_small_v1.lite.npz",
-                    "vrpo4sym_p4.lite.npz"}
+                    "vrpo4sym_p4.lite.npz", "vrpo4sym_a0.lite.npz"}
     manifest = json.loads(path.read_text())
     if type(manifest) is not dict or set(manifest) != expected:
         raise RuntimeError("hosted model manifest fields are invalid")
@@ -149,7 +150,7 @@ def verify_bot_identity(level: str = "full") -> dict:
     root = Path(spec.origin).resolve().parents[1]
     manifest = _verified_model_manifest(root, level)
     from tuppi_ai import native
-    from .hosted_bot import lite_options, heidi_enabled, heidi_identity, heidi15_identity, dan_enabled
+    from .hosted_bot import lite_options, heidi_enabled, heidi20_enabled, heidi_identity, heidi15_identity, heidi_a0_identity, dan_enabled
     options = lite_options() if level == "lite" else "off"
     bot = ({"profile": "tuppi_ai_lite_v1" if options == "off" else f"tuppi_ai_lite_{options}_v1", "level": "lite",
             "search": None} if level == "lite" else {"profile": "tuppi_ai_search_v1", "level": "full", "worlds": 1024})
@@ -160,24 +161,32 @@ def verify_bot_identity(level: str = "full") -> dict:
             "heidi15": {"worlds": 64, "inference": 4, "max_active_tables": 1,
                         "models_sha256": heidi15_identity()},
             "heidi16": {"worlds": 64, "inference": 4, "max_active_tables": 1,
-                        "models_sha256": heidi15_identity()}} if level == "lite" and heidi_enabled() else {}),
+                        "models_sha256": heidi15_identity()},
+            "heidi18": {"worlds": 64, "inference": 4, "max_active_tables": 1,
+                        "models_sha256": heidi_a0_identity()}} if level == "lite" and heidi_enabled() else {}),
+        **({"heidi20": {"worlds": 64, "inference": 4, "max_active_tables": 1,
+                        "models_sha256": heidi_a0_identity()}} if level == "lite" and heidi20_enabled() else {}),
         "models_sha256": hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest(),
         "native_sha256": hashlib.sha256(Path(native.lib._name).read_bytes()).hexdigest()}
 
 
 def bot_options(identity: dict) -> list[dict]:
-    """The bots new rooms may choose. Nelli 1.0-1.7 and Heidi 1.1-1.5 are no
-    longer offered; rooms that chose them keep them (match_runner.py). Nelli 1.8
-    (Nelli 1.7 with root-only Sym2, since 8 December 2026) is a lite bot of this
-    process; Heidi 1.6 needs the hosted compact worker
-    (TUPPI_HOSTED_HEIDI10=1, the identity's ``heidi16`` entry), which serves every
-    search profile one table at a time."""
-    from .match_runner import BOT_DISPLAY_NAMES, HEIDI16_PROFILE_KEY, NELLI18_PROFILE_KEY, TUPPI_AI_PROFILE_KEY, DAN11_PROFILE_KEY
+    """The bots new rooms may choose. Nelli 1.0-1.8 and Heidi 1.1-1.6 are no
+    longer offered; rooms that chose them keep them (match_runner.py). Nelli 2.0
+    (release of 13 December 2026) is a lite bot of this process; Heidi 1.8 and
+    Heidi 2.0 need TUPPI_HOSTED_HEIDI10=1 (the identity's ``heidi18`` /
+    ``heidi20`` entries); Heidi 2.0 also TUPPI_HOSTED_HEIDI20=1 (off by default:
+    its worker does not fit the 512 MiB plan, hosted_bot.heidi20_enabled). Their ``max_active_tables`` 1 are separate slots:
+    Heidi 1.8 shares the main compact worker's one table with the older search
+    profiles, Heidi 2.0 has its own worker and one table of its own."""
+    from .match_runner import (BOT_DISPLAY_NAMES, HEIDI18_PROFILE_KEY, HEIDI20_PROFILE_KEY, NELLI20_PROFILE_KEY,
+                               TUPPI_AI_PROFILE_KEY, DAN11_PROFILE_KEY)
     if identity.get("level") != "lite":
         return []
-    return ([{"profile": key, "name": BOT_DISPLAY_NAMES[key]} for key in (TUPPI_AI_PROFILE_KEY, NELLI18_PROFILE_KEY)] +
-            ([{"profile": HEIDI16_PROFILE_KEY, "name": BOT_DISPLAY_NAMES[HEIDI16_PROFILE_KEY], "max_active_tables": 1}]
-             if identity.get("heidi16") else []) +
+    return ([{"profile": key, "name": BOT_DISPLAY_NAMES[key]} for key in (TUPPI_AI_PROFILE_KEY, NELLI20_PROFILE_KEY)] +
+            [{"profile": key, "name": BOT_DISPLAY_NAMES[key], "max_active_tables": 1}
+             for key, entry in ((HEIDI18_PROFILE_KEY, "heidi18"), (HEIDI20_PROFILE_KEY, "heidi20"))
+             if identity.get(entry)] +
             ([{"profile": DAN11_PROFILE_KEY, "name": BOT_DISPLAY_NAMES[DAN11_PROFILE_KEY]}]
              if identity.get("dan11") else []))
 
@@ -292,16 +301,20 @@ class HostedBoundary:
             # while paused or temporarily human-only. Expiry never merely
             # discounts a resumable table and admits a second search table.
             with heidi_admission:
-                # Heidi 1.1, 1.2, 1.5 and 1.6 share the one compact worker: at
-                # most one unfinished search table of any of them (Nelli 1.6 is a
-                # lite bot: no table limit).
-                from .match_runner import HEIDI_SEARCH_PROFILE_KEYS
+                # Heidi 1.1, 1.2, 1.5, 1.6 and 1.8 share the main compact worker:
+                # at most one unfinished table of any of them. Heidi 2.0 has its
+                # own worker and its own slot: at most one unfinished Heidi 2.0
+                # table, which never blocks the main slot or the reverse
+                # (match_runner.HEIDI_TABLE_SLOTS). The Nelli bots are lite bots:
+                # no table limit.
+                from .match_runner import HEIDI_TABLE_SLOTS
                 from .rooms import RoomError
                 room, _ = game.rooms.session(code=code, token=token)
                 others = [r for r in game.rooms._rooms.values() if r.code != room.code
                           and r.runner is not None and not r.runner.terminal]
-                if room.runner is None and room.ai_profile_key in HEIDI_SEARCH_PROFILE_KEYS and any(
-                        r.ai_profile_key in HEIDI_SEARCH_PROFILE_KEYS for r in others):
+                slot = HEIDI_TABLE_SLOTS.get(room.ai_profile_key)
+                if room.runner is None and slot is not None and any(
+                        HEIDI_TABLE_SLOTS.get(r.ai_profile_key) == slot for r in others):
                     raise RoomError("heidi_busy")
                 active = sum(bool(r.ai_seats) and self.in_use(r.code) for r in others)
                 if room.runner is None and room.ai_seats and active >= self.max_bot_rooms:
@@ -337,6 +350,7 @@ class HostedBoundary:
                 cursor = room.runner.event_cursor if room is not None and room.runner is not None else None
                 await original_message(connection, request)
                 self.activity[connection.room_code] = time.time()
+                await self._after_heidi20_move(connection.room_code)
                 changed = (request.get("message_type") != "action_submission" or
                            (room is not None and room.runner is not None and room.runner.event_cursor != cursor))
                 if changed and not connection.watching and request.get("message_type") not in {"ping", "reconnect"}:
@@ -346,6 +360,7 @@ class HostedBoundary:
             async with self._lock(code):
                 await original_continue(code)
                 self.activity[code] = time.time()
+                await self._after_heidi20_move(code)
 
         game._authenticate, game._handle_message, game._continue_ai = auth, message, continuation
 
@@ -391,7 +406,8 @@ class HostedBoundary:
                     pass
             await asyncio.gather(*(close(connection) for connection in connections))
             self.usage.counts["heidi_releases"] += 1
-            return True
+        await self.stop_idle_heidi20_worker()
+        return True
 
     async def expire_idle_heidi_rooms(self, *, exclude_code=None):
         if self.game.rooms.storage_failed:
@@ -402,6 +418,30 @@ class HostedBoundary:
             if code != exclude_code and table["idle_seconds"] >= HEIDI_IDLE_SECONDS and not self._lock(code).locked():
                 await self.release_heidi_table(code, idle_only=True)
 
+    def _heidi20_table_unfinished(self) -> bool:
+        from .match_runner import HEIDI20_PROFILE_KEY
+        return any(room.ai_profile_key == HEIDI20_PROFILE_KEY and room.runner is not None and not room.runner.terminal
+                   for room in self.game.rooms._rooms.values())
+
+    async def stop_idle_heidi20_worker(self) -> bool:
+        """Stop Heidi 2.0's worker when no unfinished Heidi 2.0 table remains (memory and CPU: the worker holds
+        its own networks and search environments). Runs on the event loop, where tables are admitted and
+        finished, so no Heidi 2.0 decision can be pending then; the next Heidi 2.0 decision starts a new worker,
+        and decisions depend only on the checkpointed cursors, so they repeat exactly."""
+        from . import hosted_bot
+        pool = hosted_bot._heidi20_pool
+        if pool is None or self._heidi20_table_unfinished():
+            return False
+        return await asyncio.to_thread(hosted_bot._stop_heidi20_pool, pool)
+
+    async def _after_heidi20_move(self, code) -> None:
+        """A Heidi 2.0 table that has just finished frees its worker at once."""
+        from .match_runner import HEIDI20_PROFILE_KEY
+        room = self.game.rooms._rooms.get(code)
+        if room is not None and room.ai_profile_key == HEIDI20_PROFILE_KEY and (
+                room.runner is None or room.runner.terminal):
+            await self.stop_idle_heidi20_worker()
+
     async def _heidi_maintenance_loop(self):
         while True:
             await asyncio.sleep(HEIDI_MAINTENANCE_SECONDS)
@@ -409,6 +449,11 @@ class HostedBoundary:
                 await self.expire_idle_heidi_rooms()
             except Exception:
                 self.usage.error("heidi_release_failed")
+            try:
+                # Rooms closed or archived by other paths (host leaving, idle expiry) free the worker here.
+                await self.stop_idle_heidi20_worker()
+            except Exception:
+                self.usage.error("heidi_worker_stop_failed")
 
     async def _heidi_admin(self, scope, receive, send, client):
         from .heidi_admin import ASSETS

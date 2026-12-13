@@ -37,7 +37,7 @@ async function runTimeline(data) {
 
 // Bot-only games for the viewer (round 16): four bots play a match to 52 on
 // this device, and every move goes to the viewer as a timeline step. Each team
-// has its own bot (legacy W128/W1024, Nelli 1.0-1.8, Dan 1.1, Heidi 1.0-1.6); a
+// has its own bot (legacy W128/W1024, Nelli 1.0-2.0, Dan 1.1, Heidi 1.0-2.0); a
 // runtime per profile follows every move, and the actor's team runtime chooses.
 // One game at a time; `delay` paces the moves and can change while it plays.
 const botProfiles = {fast: {worlds: 128, bot: 'legacy'}, full: {worlds: 1024, bot: 'legacy'},
@@ -45,7 +45,8 @@ const botProfiles = {fast: {worlds: 128, bot: 'legacy'}, full: {worlds: 1024, bo
   heidi10: {worlds: 1024, bot: 'heidi10'}, heidi11: {worlds: 1024, bot: 'heidi11'}, heidi12: {worlds: 1024, bot: 'heidi12'},
   nelli15: {worlds: 128, bot: 'nelli15'}, heidi15: {worlds: 64, bot: 'heidi15'},
   nelli16: {worlds: 64, bot: 'nelli16'}, heidi16: {worlds: 64, bot: 'heidi16'}, nelli17: {worlds: 64, bot: 'nelli17'},
-  nelli18: {worlds: 64, bot: 'nelli18'}};
+  nelli18: {worlds: 64, bot: 'nelli18'}, heidi18: {worlds: 64, bot: 'heidi18'}, heidi20: {worlds: 64, bot: 'heidi20'},
+  nelli20: {worlds: 64, bot: 'nelli20'}};
 // Profile -> runtime being created or ready. Each holds its own models and
 // WASM memory, so only the current game's (at most two) stay loaded, and
 // stopping the game releases them.

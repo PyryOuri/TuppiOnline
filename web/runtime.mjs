@@ -41,33 +41,71 @@ const heidiSearch = bot => heidiSearchBots.includes(bot);
 // Nelli 1.8 (nelli18) is Nelli 1.7 plus root-only Sym2: after tb_configure_bot(8) the runtime
 // calls tb_configure_sym(2), so P4's logits are averaged over {identity, swap both colour pairs}
 // for the greedy bid or card and the look-ahead's root ranking; same networks, cursors and saves.
-export const lookaheadBots = ['heidi15', 'heidi16', 'nelli16', 'nelli17', 'nelli18'];
+// Release of 13 December 2026: Heidi 1.8 (heidi18) is controller mode 7 with the A0 actor as its
+// anchor (the "a0" role-2 record, vrpo4sym_a0; role 0 the "sym" small network) and Heidi 1.7's
+// searched sooli acceptance and sooli play (tb_configure_sooli_search / _play). Heidi 2.0 (heidi20,
+// strong and slow) is Heidi 1.8 plus the three broad searches FC (tricks 1-4, exact 6-trick tail),
+// E8A (tricks 5-8) and T13 (tricks 9-13) (tb_configure_early_search / 8 / 13, every legal card a
+// candidate, showing fix on). Nelli 2.0 (nelli20) is mode 8 + Sym2 (as Nelli 1.8) on A0 with searched
+// sooli acceptance at 128 worlds and searched sooli play at 64. The settings are those of
+// tuppi_ai.release20 (TuppiAI-rel20-20261213); none of them draws from a saved cursor, so the save
+// formats are Heidi 1.6's (three words) and Nelli 1.8's (nine words).
+export const lookaheadBots = ['heidi15', 'heidi16', 'nelli16', 'nelli17', 'nelli18', 'heidi18', 'heidi20', 'nelli20'];
 const lookahead = bot => lookaheadBots.includes(bot);
 const inferenceBot = bot => heidiSearch(bot) || lookahead(bot);
 // The lite bots' saves carry their network cursors (seven context words).
-export const liteNetBots = ['heidi05', 'nelli11', 'nelli15', 'nelli16', 'nelli17', 'nelli18'];
-// Nelli 1.6's, 1.7's and 1.8's saves also carry the look-ahead cursor (nine context words).
-const contextWords = bot => ['nelli16', 'nelli17', 'nelli18'].includes(bot) ? 9 : liteNetBots.includes(bot) ? 7 : 3;
-// Mode 8's root-only suit averaging (tb_configure_sym): Nelli 1.8 only.
-export const runtimeBotSym = {nelli18: 2};
+export const liteNetBots = ['heidi05', 'nelli11', 'nelli15', 'nelli16', 'nelli17', 'nelli18', 'nelli20'];
+// Nelli 1.6's, 1.7's, 1.8's and 2.0's saves also carry the look-ahead cursor (nine context words).
+const contextWords = bot => ['nelli16', 'nelli17', 'nelli18', 'nelli20'].includes(bot) ? 9 : liteNetBots.includes(bot) ? 7 : 3;
+// Mode 8's root-only suit averaging (tb_configure_sym): Nelli 1.8 and 2.0.
+export const runtimeBotSym = {nelli18: 2, nelli20: 2};
+// Searched sooli acceptance (worlds, margin, z) and sooli play (worlds, kinds, budget, mode_rami,
+// mode_return, lambda): tuppi_ai.release20.HEIDI_SOOLI_SEARCH / _PLAY and NELLI20_SOOLI_SEARCH / _PLAY.
+const heidiSooli = {search: [512, 0.02, 2.0], play: [64, 7, 20000, 25, 19, 0.3]};
+export const runtimeBotSooli = {heidi18: heidiSooli, heidi20: heidiSooli,
+  nelli20: {search: [128, 0.02, 2.0], play: [64, 7, 20000, 25, 19, 0.3]}};
+// Heidi 2.0's broad searches (tuppi_ai.release20.HEIDI20_EARLY), each tb_configure_early_search*'s
+// nine doubles: worlds, k, floor, dd_left, stage1, race_c, race_switch, candidates, showing_fix.
+export const runtimeBotEarly = {heidi20: {
+  _tb_configure_early_search: [1024, 0.5, 0.001, 6, 256, 0.0, 2.0, 0, 1],
+  _tb_configure_early_search8: [1024, 0.5, 0.0005, 0, 256, 0.0, 0.0, 0, 1],
+  _tb_configure_early_search13: [1024, 0.5, 0.0, 0, 256, 0.0, 0.0, 0, 1]}};
 // Controller mode (tb_configure_bot) and the model roles each bot loads: 0 rollouts,
 // 1 VRPO3 (anchor and likelihood of the older bots, likelihood of Heidi 1.2), 2 the new
 // network. Legacy keeps tb_configure's mode 0.
 export const runtimeBotModes = {legacy: 0, heidi05: 1, heidi10: 2, heidi11: 2, nelli11: 3, heidi12: 4, dan11: 0,
-  nelli15: 3, heidi15: 5, heidi16: 7, nelli16: 8, nelli17: 8, nelli18: 8};
+  nelli15: 3, heidi15: 5, heidi16: 7, nelli16: 8, nelli17: 8, nelli18: 8, heidi18: 7, heidi20: 7, nelli20: 8};
 const modeRoles = {3: [0, 2], 4: [0, 1, 2], 5: [0, 2], 7: [0, 2], 8: [0, 2]};
 export const runtimeBotRoles = bot => bot === 'dan11' ? [0, 1, 2] : modeRoles[runtimeBotModes[bot]] ?? [0, 1];
 // The native controller has one table of networks per runtime and does not know
 // which file is in which role, so every bot names the record of each role it reads:
 // models.json's records without a "set" are the VRPO1/VRPO3/VRPO4 networks of the
 // older bots, those with "set": "sym" the networks of Heidi 1.5/1.6 and Nelli 1.6 (roles
-// 0 and 2) and Nelli 1.5 (role 2), and "set": "p4" Nelli 1.7's and 1.8's role 2 (P4; their role 0
-// is the "sym" small network). A runtime is created for one bot and never changes it.
+// 0 and 2) and Nelli 1.5 (role 2), "set": "p4" Nelli 1.7's and 1.8's role 2 (P4; their role 0
+// is the "sym" small network), and "set": "a0" the role 2 of Heidi 1.8 / 2.0 and Nelli 2.0 (the A0
+// actor; role 0 the "sym" small network). A runtime is created for one bot and never changes it.
 const botSets = {heidi15: {0: 'sym', 2: 'sym'}, nelli15: {2: 'sym'}, heidi16: {0: 'sym', 2: 'sym'}, nelli16: {0: 'sym', 2: 'sym'},
-  nelli17: {0: 'sym', 2: 'p4'}, nelli18: {0: 'sym', 2: 'p4'}};
+  nelli17: {0: 'sym', 2: 'p4'}, nelli18: {0: 'sym', 2: 'p4'},
+  heidi18: {0: 'sym', 2: 'a0'}, heidi20: {0: 'sym', 2: 'a0'}, nelli20: {0: 'sym', 2: 'a0'}};
 export const runtimeBotRecords = (manifest, bot) => runtimeBotRoles(bot).map(role =>
   manifest.models.filter(record => record.role === role && (record.set ?? null) === (botSets[bot]?.[role] ?? null)));
 export const runtimeBotWorlds = bot => bot === 'dan11' || lookahead(bot) ? [64] : [128, 1024];
+
+// The searches of Heidi 1.8 / 2.0 and Nelli 2.0, after tb_configure_bot (and _inference, _sym):
+// searched sooli acceptance and play, and Heidi 2.0's broad searches (mode 7 only). A WASM without
+// the exports refuses the bot instead of silently playing another one.
+export function configureBotSearches(runtime, bot) {
+  const module = runtime.m, sooli = runtimeBotSooli[bot];
+  if (sooli && (!module._tb_configure_sooli_search || !module._tb_configure_sooli_play ||
+      module._tb_configure_sooli_search(...sooli.search) !== 0 || module._tb_configure_sooli_play(...sooli.play) !== 0))
+    throw new Error('Tämä peliversio ei tue valittua bottia.');
+  for (const [name, values] of Object.entries(runtimeBotEarly[bot] ?? {})) {
+    if (!module[name]) throw new Error('Tämä peliversio ei tue valittua bottia.');
+    const pointer = runtime.alloc(Float64Array.from(values), 'HEAPF64');
+    try { if (module[name](pointer, values.length) !== 0) throw new Error('Tämä peliversio ei tue valittua bottia.'); }
+    finally { module._free(pointer); }
+  }
+}
 
 export function inferenceLanes() {
   if (globalThis.crossOriginIsolated !== true || typeof SharedArrayBuffer !== 'function') return 1;
@@ -179,6 +217,7 @@ export class Runtime {
           throw new Error('Tämä peliversio ei tue valittua bottia.');
         if (runtimeBotSym[bot] && (!module._tb_configure_sym || module._tb_configure_sym(runtimeBotSym[bot]) !== 0))
           throw new Error('Tämä peliversio ei tue valittua bottia.');
+        configureBotSearches(runtime, bot);
       }
       if (bot === 'dan11') {
         if (module._tb_dan_context_words?.() !== 8) throw new Error('Dan 1.1 ei ole tuettu tässä peliversiossa.');

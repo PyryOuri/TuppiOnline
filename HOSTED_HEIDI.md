@@ -198,3 +198,21 @@ hosted Nelli 1.7 is recorded in audit_deliverables/tuppi_nelli18_release_2026120
 this release refuses Nelli 1.8 rooms, so finish or close them before a rollback. Details: engine docs
 `NELLI18_SERVER.md` (TuppiProject 3252957). The Docker build also runs
 `qualify_compact.py --mode 8` on `compact-reference-nelli18.json` and `qualify_heidi.py` checks hosted Nelli 1.8.
+
+## Release of 13 December 2026: Heidi 2.0, Heidi 1.8, Nelli 2.0
+
+New rooms are offered Nelli 2.0 (profile `tuppi_ai_nelli20_a0sooli_v1`) and Heidi 1.8 (`tuppi_ai_heidi18_a0sym64_v1`)
+instead of Nelli 1.8 and Heidi 1.6; Dan 1.1 is unchanged. Heidi 2.0 (`tuppi_ai_heidi20_a0broad_v1`) is offered in the
+browser; hosted it needs TUPPI_HOSTED_HEIDI20=1 (off: its own worker does not fit the 512 MiB plan).
+- Nelli 2.0 = Nelli 1.8 plus searched sooli acceptance (128 worlds) and searched sooli play (64 worlds), on the A0
+  network: `LiteAgent(C1H_LOOK_SYM2_SOOLI128, MODEL_A0)`, a lite bot of the server process (showing fix off, the one
+  lite thread), lite.v3 checkpoint (options `c1h_look_sym2_sooli128`).
+- Heidi 1.8 = Heidi 1.7 (Heidi 1.6 plus searched sooli acceptance and play) with the A0 actor as anchor
+  (models/compact_ha0); Heidi 2.0 = Heidi 1.8 plus the broad searches of tricks 1-4 (exact 6-trick tail), 5-8 and 9-13.
+  Heidi 1.8 runs in the main compact worker with one table (as Heidi 1.6, shared with saved older Heidi tables);
+  Heidi 2.0, when enabled, runs in its own lazily started worker with one table of its own (decision timeout 600 s).
+- Memory: the lite networks only saved rooms use (vrpo4_final, vrpo4sym_v1, P4) load on first use.
+- Saved rooms and games keep their bots (Nelli 1.8, Heidi 1.6 and older); earlier browser runtimes stay served
+  byte-identical. A server older than this release refuses the new rooms, so finish or close them before a rollback.
+Details: engine docs `REL20_SERVER.md` (TuppiProject ec8dde4) and
+audit_deliverables/tuppi_rel20_release_20261213/RELEASE.md.

@@ -77,6 +77,16 @@ SYM_NETWORKS = ((0, "vrpo4sym_small_v1.f32", 256, 2, 804508),
 #: Nelli 1.7's directory: models/compact_sym with P4 (vrpo4sym_p4) as role 2.
 NELLI17_DIRECTORY = ROOT / "models/compact_nelli17"
 NELLI17_NETWORKS = (SYM_NETWORKS[0], SYM_NETWORKS[1], (2, "vrpo4sym_p4.f32", 768, 4, 6351516))
+#: Research option H3 (2026-12-12, audit_deliverables/tuppi_p4anchor_20261212; off unless a caller passes this
+#: directory): the matched P4 pair, P4 as role 2 (anchor) and p4small_seed3 (a 256x2 student distilled from P4 with
+#: vrpo4sym_small_v1's recipe) as role 0 (play-outs and play-inference likelihood). Product defaults unchanged.
+P4M_DIRECTORY = ROOT / "models/compact_p4m"
+P4M_NETWORKS = ((0, "p4small_seed3.f32", 256, 2, 804508), SYM_NETWORKS[1], NELLI17_NETWORKS[2])
+#: Research option HA0 (2026-12-13, audit_deliverables/tuppi_heidi_a0_20261213; off unless a caller passes this
+#: directory): Heidi 1.7 with the VRPO A0 actor (architecture run 2026-12-05, iteration 390, checkpoint 842999fd) as
+#: role 2 (the anchor); roles 0 and 1 are compact_sym's. Product defaults unchanged.
+HA0_DIRECTORY = ROOT / "models/compact_ha0"
+HA0_NETWORKS = (SYM_NETWORKS[0], SYM_NETWORKS[1], (2, "vrpo4sym_a0.f32", 768, 4, 6351516))
 #: Play-inference candidates per world (tb_configure_inference) by mode family.
 SYM_INFERENCE = 4
 #: tb_configure's world count for modes 5 and 6 (64 * 26 game slots per seat, enough for
@@ -142,9 +152,13 @@ def _mode(mode, modes=MODES) -> int:
 
 
 def _networks(directory: Path):
-    """The network layout of a look-ahead directory: compact_sym's, or Nelli 1.7's (P4 as role 2)."""
+    """The network layout of a look-ahead directory: compact_sym's, Nelli 1.7's (P4 as role 2) or the H3 research
+    directory's (P4 as role 2, p4small as role 0) or the HA0 research directory's (A0 as role 2)."""
     files = [r.get("file") for r in json.loads((Path(directory) / "models.json").read_bytes()).get("models", [])]
-    return NELLI17_NETWORKS if files == [n[1] for n in NELLI17_NETWORKS] else SYM_NETWORKS
+    for layout in (NELLI17_NETWORKS, P4M_NETWORKS, HA0_NETWORKS):
+        if files == [n[1] for n in layout]:
+            return layout
+    return SYM_NETWORKS
 
 
 class CompactController:
@@ -159,6 +173,11 @@ class CompactController:
         directory = (SYM_DIRECTORY if sym else ROOT / "models/compact") if directory is None else Path(directory)
         identity = model_identity(directory, _networks(directory) if sym else NETWORKS)
         self.model_sha256 = identity["sha256"]
+        self.sooli_search = None  # research: set_sooli_search
+        self.sooli_play = None  # research: set_sooli_play
+        self.early_search = None  # research: set_early_search
+        self.early_search8 = None  # research: set_early_search8
+        self.early_search13 = None  # research: set_early_search13
         self.lib = lib = native.lib
         lib.tb_load_model.argtypes = [C.c_int] * 6 + [C.POINTER(C.c_float)]
         lib.tb_configure.argtypes = [C.c_int, C.POINTER(C.c_double)]
@@ -233,6 +252,197 @@ class CompactController:
         value_ids, values = (C.c_int32 * 210)(), (C.c_double * 210)()
         count = self.lib.tb_values(value_ids, values)
         return legal[ids.index(selected)], next_context, {int(value_ids[i]): values[i] for i in range(count)}
+
+    def set_sooli_search(self, worlds: int, margin: float = 0.02, z: float = 2.0) -> None:
+        """Searched sooli acceptance (modes 5-8; Heidi 1.7 / 1.8 / 2.0 in mode 7, Nelli 2.0 in mode 8; off by default; native
+        tb_configure_sooli_search): at a sooli offer the heuristic answers on the seat's cursor as
+        before; the other answer replaces it iff its mean paired gain over `worlds` worlds (searched
+        from a copy of the cursor) exceeds `margin` and `z` standard errors. worlds 0: off."""
+        lib = self.lib
+        lib.tb_configure_sooli_search.argtypes = [C.c_int, C.c_double, C.c_double]
+        lib.tb_configure_sooli_search.restype = C.c_int
+        if lib.tb_configure_sooli_search(int(worlds), float(margin), float(z)):
+            raise RuntimeError("sooli search configuration failed")
+        self.sooli_search = (int(worlds), float(margin), float(z)) if worlds else None
+
+    def sooli_search_stats(self, reset: bool = False) -> dict:
+        """Offers searched, switches to accept / decline, offers without a world, last gain and se."""
+        lib = self.lib
+        lib.tb_sooli_search_stats.argtypes = [C.POINTER(C.c_double), C.c_int]
+        out = (C.c_double * 6)()
+        lib.tb_sooli_search_stats(out, int(reset))
+        return dict(zip(("searched", "to_accept", "to_decline", "no_world", "last_gain", "last_se"), list(out)))
+
+    def set_sooli_play(self, worlds: int, kinds: int = 7, budget: int = 0, mode_rami: int = 25,
+                       mode_return: int = 19, lam: float = 0.3) -> None:
+        """Searched sooli play (modes 7 and 8: Heidi 1.7 / 1.8 / 2.0, Nelli 2.0; off by default; native tb_configure_sooli_play):
+        at sooli decisions of the enabled `kinds` (1 the RAMI pair's cards, 2 the soolaaja's
+        cards, 4 the return, 8 the give) the heuristic's action is compared with the other
+        candidates over `worlds` worlds (tc_sample_world_sooli with `mode_rami` / `mode_return`
+        and `lam`, from a separate stream) by perfect-information solves of at most `budget`
+        lead nodes (0: no limit); the most successes wins, the heuristic's on ties. The seat's
+        cursor and context are never changed. worlds 0: off."""
+        lib = self.lib
+        lib.tb_configure_sooli_play.argtypes = [C.c_int, C.c_int, C.c_long, C.c_int, C.c_int, C.c_double]
+        lib.tb_configure_sooli_play.restype = C.c_int
+        if lib.tb_configure_sooli_play(int(worlds), int(kinds), int(budget), int(mode_rami), int(mode_return), float(lam)):
+            raise RuntimeError("sooli play search configuration failed")
+        self.sooli_play = (int(worlds), int(kinds), int(budget), int(mode_rami), int(mode_return), float(lam)) if worlds else None
+
+    def sooli_play_stats(self, reset: bool = False) -> dict:
+        """Decisions searched, switched, without a world; worlds used, solves, aborted solves; the
+        last searched decision's candidate count, the heuristic's index and the chosen index."""
+        lib = self.lib
+        lib.tb_sooli_play_stats.argtypes = [C.POINTER(C.c_double), C.c_int]
+        out = (C.c_double * 9)()
+        lib.tb_sooli_play_stats(out, int(reset))
+        return dict(zip(("searched", "switched", "no_world", "worlds", "solves", "aborted", "last_n", "last_h",
+                         "last_choice"), list(out)))
+
+    EARLY_KEYS = ("worlds", "k", "floor", "dd_left", "stage1", "race_c", "race_switch", "candidates", "showing_fix")
+
+    def set_early_search(self, worlds: int, k: float = 0.5, floor: float = 0.001, dd_left: int = 0, stage1: int = 0,
+                         race_c: float = 0.0, race_switch: float = 0.0, candidates: int = 0,
+                         showing_fix: int = 0) -> None:
+        """Early-game search (mode 7; research, off by default; native tb_configure_early_search, the
+        port of tools/earlyheidi/early.py): at unforced card decisions of ordinary play with 1..15
+        cards played, mode 7's card j is replaced by the best candidate b iff its mean gain over
+        `worlds` play-inference worlds exceeds `floor` and `k` standard errors. dd_left: exact tail
+        tricks; stage1/race_c/race_switch: racing; candidates 0 all legal cards, 1 one per H5 class;
+        showing_fix 0 as step 2's search, 1 as the controller. worlds 0: off."""
+        lib = self.lib
+        lib.tb_configure_early_search.argtypes = [C.POINTER(C.c_double), C.c_int]
+        lib.tb_configure_early_search.restype = C.c_int
+        p = [float(worlds), float(k), float(floor), float(dd_left), float(stage1), float(race_c), float(race_switch),
+             float(candidates), float(showing_fix)]
+        if lib.tb_configure_early_search((C.c_double * 9)(*p), 9):
+            raise RuntimeError("early search configuration failed")
+        self.early_search = dict(zip(self.EARLY_KEYS, p)) if worlds else None
+
+    def early_search_stats(self, reset: bool = False) -> dict:
+        lib = self.lib
+        lib.tb_early_search_stats.argtypes = [C.POINTER(C.c_double), C.c_int]
+        out = (C.c_double * 12)()
+        lib.tb_early_search_stats(out, int(reset))
+        return dict(zip(("searched", "switched", "stage2", "no_world", "last_gain", "last_se", "last_neff", "last_best",
+                         "last_n", "worlds", "stop_keep", "stop_switch"), list(out)))
+
+    def set_early_search8(self, worlds: int, k: float = 0.5, floor: float = 0.001, dd_left: int = 0, stage1: int = 0,
+                          race_c: float = 0.0, race_switch: float = 0.0, candidates: int = 0,
+                          showing_fix: int = 0) -> None:
+        """Research (early8, 2026-12-11; off by default; native tb_configure_early_search8): the early search of
+        set_early_search with its own settings, environment and stats at unforced card decisions of ordinary play
+        with 16..31 cards played (tricks 5-8). Independent of set_early_search (tricks 1-4). worlds 0: off."""
+        lib = self.lib
+        lib.tb_configure_early_search8.argtypes = [C.POINTER(C.c_double), C.c_int]
+        lib.tb_configure_early_search8.restype = C.c_int
+        p = [float(worlds), float(k), float(floor), float(dd_left), float(stage1), float(race_c), float(race_switch),
+             float(candidates), float(showing_fix)]
+        if lib.tb_configure_early_search8((C.c_double * 9)(*p), 9):
+            raise RuntimeError("early search (tricks 5-8) configuration failed")
+        self.early_search8 = dict(zip(self.EARLY_KEYS, p)) if worlds else None
+
+    def early_search8_stats(self, reset: bool = False) -> dict:
+        lib = self.lib
+        lib.tb_early_search8_stats.argtypes = [C.POINTER(C.c_double), C.c_int]
+        out = (C.c_double * 12)()
+        lib.tb_early_search8_stats(out, int(reset))
+        return dict(zip(self.EARLY_STAT_KEYS, list(out)))
+
+    def set_early_pair8(self, a: dict | None, b: dict | None) -> None:
+        """Research (early8; native tb_configure_early_pair8): the early-pair settings used by early_pair at decisions
+        with 16..31 cards played (tricks 5-8), each answer equal to that of a controller configured with that setting
+        by set_early_search8 alone; set_early_pair's pair is used at 1..15. None/None: off."""
+        lib = self.lib
+        lib.tb_configure_early_pair8.argtypes = [C.POINTER(C.c_double), C.POINTER(C.c_double), C.c_int]
+        lib.tb_configure_early_pair8.restype = C.c_int
+        pa = [0.0] * 9 if a is None else [float(a[k]) for k in self.EARLY_KEYS]
+        pb = [0.0] * 9 if b is None else [float(b[k]) for k in self.EARLY_KEYS]
+        if lib.tb_configure_early_pair8((C.c_double * 9)(*pa), (C.c_double * 9)(*pb), 9):
+            raise RuntimeError("early pair (tricks 5-8) configuration failed")
+        self.early_pair8_settings = None if a is None and b is None else (a, b)
+
+    def set_early_search13(self, worlds: int, k: float = 0.5, floor: float = 0.001, dd_left: int = 0, stage1: int = 0,
+                           race_c: float = 0.0, race_switch: float = 0.0, candidates: int = 0,
+                           showing_fix: int = 0) -> None:
+        """Research (early13, 2026-12-11; off by default; native tb_configure_early_search13): the early search of
+        set_early_search with its own settings, environment and stats at unforced card decisions of ordinary play
+        with 32..51 cards played (tricks 9-13). Independent of the tricks 1-4 / 5-8 scopes. worlds 0: off."""
+        lib = self.lib
+        lib.tb_configure_early_search13.argtypes = [C.POINTER(C.c_double), C.c_int]
+        lib.tb_configure_early_search13.restype = C.c_int
+        p = [float(worlds), float(k), float(floor), float(dd_left), float(stage1), float(race_c), float(race_switch),
+             float(candidates), float(showing_fix)]
+        if lib.tb_configure_early_search13((C.c_double * 9)(*p), 9):
+            raise RuntimeError("early search (tricks 9-13) configuration failed")
+        self.early_search13 = dict(zip(self.EARLY_KEYS, p)) if worlds else None
+
+    def early_search13_stats(self, reset: bool = False) -> dict:
+        lib = self.lib
+        lib.tb_early_search13_stats.argtypes = [C.POINTER(C.c_double), C.c_int]
+        out = (C.c_double * 12)()
+        lib.tb_early_search13_stats(out, int(reset))
+        return dict(zip(self.EARLY_STAT_KEYS, list(out)))
+
+    def set_early_pair13(self, a: dict | None, b: dict | None) -> None:
+        """Research (early13; native tb_configure_early_pair13): the early-pair settings used by early_pair at
+        decisions with 32..51 cards played (tricks 9-13), each answer equal to that of a controller configured with
+        that setting by set_early_search13 alone. None/None: off."""
+        lib = self.lib
+        lib.tb_configure_early_pair13.argtypes = [C.POINTER(C.c_double), C.POINTER(C.c_double), C.c_int]
+        lib.tb_configure_early_pair13.restype = C.c_int
+        pa = [0.0] * 9 if a is None else [float(a[k]) for k in self.EARLY_KEYS]
+        pb = [0.0] * 9 if b is None else [float(b[k]) for k in self.EARLY_KEYS]
+        if lib.tb_configure_early_pair13((C.c_double * 9)(*pa), (C.c_double * 9)(*pb), 9):
+            raise RuntimeError("early pair (tricks 9-13) configuration failed")
+        self.early_pair13_settings = None if a is None and b is None else (a, b)
+
+    def set_early_pair(self, a: dict | None, b: dict | None) -> None:
+        """Research (speed work 2026-12-11; native tb_configure_early_pair): two early-search settings (dicts with
+        EARLY_KEYS, as set_early_search) answered together by early_pair at a decision this controller (mode 7) has
+        just made, each answer equal to that of a controller configured with that setting alone. Shares the worlds
+        and the play-outs when the settings differ only in the rule and in dd_left. None/None: off. The
+        controller's own decisions are unchanged (its set_early_search stays as it is)."""
+        lib = self.lib
+        lib.tb_configure_early_pair.argtypes = [C.POINTER(C.c_double), C.POINTER(C.c_double), C.c_int]
+        lib.tb_configure_early_pair.restype = C.c_int
+        pa = [0.0] * 9 if a is None else [float(a[k]) for k in self.EARLY_KEYS]
+        pb = [0.0] * 9 if b is None else [float(b[k]) for k in self.EARLY_KEYS]
+        if lib.tb_configure_early_pair((C.c_double * 9)(*pa), (C.c_double * 9)(*pb), 9):
+            raise RuntimeError("early pair configuration failed")
+        self.early_pair_settings = None if a is None and b is None else (a, b)
+
+    EARLY_STAT_KEYS = ("searched", "switched", "stage2", "no_world", "last_gain", "last_se", "last_neff", "last_best",
+                       "last_n", "worlds", "stop_keep", "stop_switch")
+
+    def early_pair(self, observation, action, mask: int = 3):
+        """The answers of the two early-pair settings at `observation`, where this controller has just chosen
+        `action` (choose on the same observation and context). Returns (action_a, action_b, stats_a, stats_b);
+        out of scope, or not in `mask` (bit 0 a, bit 1 b), an answer is `action`."""
+        lib = self.lib
+        lib.tb_early_pair.argtypes = [C.c_int, C.POINTER(native.TcObs), C.POINTER(C.c_int32), C.c_int, C.c_int,
+                                      C.c_int, C.POINTER(C.c_int32), C.POINTER(C.c_double)]
+        lib.tb_early_pair.restype = C.c_int
+        obs = obs_from_player_observation(observation)
+        legal = list(observation.legal_actions)
+        ids = [action_id(a) for a in legal]
+        out, stats = (C.c_int32 * 2)(), (C.c_double * 24)()
+        status = lib.tb_early_pair(observation.observing_seat, C.byref(obs), (C.c_int32 * len(ids))(*ids), len(ids),
+                                   action_id(action), int(mask), out, stats)
+        if status:
+            raise RuntimeError(f"early pair failed ({status})")
+        st = list(stats)
+        return (legal[ids.index(out[0])], legal[ids.index(out[1])], dict(zip(self.EARLY_STAT_KEYS, st[:12])),
+                dict(zip(self.EARLY_STAT_KEYS, st[12:])))
+
+    def set_dedup_worlds(self, on: bool) -> None:
+        """Research and evaluation (speed work 2026-12-11): repeated-world reuse (tc_set_dedup_worlds) in this
+        controller's library image, process-wide in that image. Each distinct resampled trick-play world is played
+        once and its value added once per drawn copy, in order: exact where the matrix kernel is row-independent
+        (WASM; Mac Accelerate, checked on Heidi 1.7's null trace and values). The product default is unchanged
+        (tb_configure turns it on only in WASM; the hosted OpenBLAS library is not qualified with it)."""
+        self.lib.tc_set_dedup_worlds(int(bool(on)))
+        self.dedup_worlds = bool(on)
 
     def close(self):
         self.lib.tb_dispose()

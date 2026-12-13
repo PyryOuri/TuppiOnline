@@ -43,7 +43,11 @@ from .match_runner import (
     NELLI16_PROFILE_KEY,
     NELLI17_PROFILE_KEY,
     NELLI18_PROFILE_KEY,
+    NELLI20_PROFILE_KEY,
+    HEIDI18_PROFILE_KEY,
+    HEIDI20_PROFILE_KEY,
     HEIDI_SEARCH_MODES,
+    HEIDI_SEARCH_PROFILES,
     DAN11_PROFILE_KEY,
     LiveMatchRunner,
     tuppi_ai_available,
@@ -133,7 +137,8 @@ RESEARCH_BOT_IDS = {HEIDI_LITE_PROFILE_KEY: "heidi05", HEIDI_SEARCH_PROFILE_KEY:
                     NELLI11_PROFILE_KEY: "nelli11", HEIDI12_PROFILE_KEY: "heidi12", DAN11_PROFILE_KEY: "dan11",
                     NELLI15_PROFILE_KEY: "nelli15", HEIDI15_PROFILE_KEY: "heidi15",
                     NELLI16_PROFILE_KEY: "nelli16", HEIDI16_PROFILE_KEY: "heidi16",
-                    NELLI17_PROFILE_KEY: "nelli17", NELLI18_PROFILE_KEY: "nelli18"}
+                    NELLI17_PROFILE_KEY: "nelli17", NELLI18_PROFILE_KEY: "nelli18",
+                    NELLI20_PROFILE_KEY: "nelli20", HEIDI18_PROFILE_KEY: "heidi18", HEIDI20_PROFILE_KEY: "heidi20"}
 
 
 @dataclass(slots=True)
@@ -286,8 +291,8 @@ class Room:
             record.update(schema_version=OPEN_SEATS_ROOM_RECORD_SCHEMA_VERSION,
                 open_seats=sorted(self.open_seats), handover_seats=sorted(self.handover_seats()))
         if self.ai_profile_key in HEIDI_PROFILE_KEYS:
-            # v6 binds a lite-family profile (Nelli 1.0-1.6, Dan 1.1), v7 a search
-            # profile (Heidi 1.1-1.6); the fields are the same for every key of each.
+            # v6 binds a lite-family profile (Nelli 1.0-2.0, Dan 1.1), v7 a search
+            # profile (Heidi 1.1-2.0); the fields are the same for every key of each.
             schema = HEIDI_ROOM_RECORD_SCHEMA_VERSION if self.ai_profile_key in LITE_ROOM_PROFILE_KEYS else HEIDI_SEARCH_ROOM_RECORD_SCHEMA_VERSION
             record.update(schema_version=schema, ai_profile_key=self.ai_profile_key,
                 ruleset_id=self.ruleset_id.value, match_index=self.match_index, paused=self.paused,
@@ -391,14 +396,14 @@ class RoomManager:
     ) -> tuple[Room, Session]:
         name = self._validate_name(display_name)
         self._validate_ai_seats(ai_seats)
-        # Nelli 1.0-1.7 and Heidi 1.1-1.5 stay accepted (an older client may
-        # still ask for them); new clients are offered Nelli 1.8 and Heidi 1.6.
+        # Nelli 1.0-1.8 and Heidi 1.1-1.6 stay accepted (an older client may
+        # still ask for them); new clients are offered Nelli 2.0, Heidi 1.8 and Heidi 2.0.
         if bot_profile is not None and (self._ai_profile_key != TUPPI_AI_PROFILE_KEY or
                 bot_profile not in {TUPPI_AI_PROFILE_KEY, *HEIDI_PROFILE_KEYS}):
             raise RoomError("invalid_bot_profile")
         if bot_profile in HEIDI_SEARCH_PROFILE_KEYS:
-            from .hosted_bot import heidi_enabled
-            if not heidi_enabled():
+            from .hosted_bot import heidi20_enabled, heidi_enabled
+            if not heidi_enabled() or (bot_profile == HEIDI20_PROFILE_KEY and not heidi20_enabled()):
                 raise RoomError("invalid_bot_profile")
         if bot_profile == DAN11_PROFILE_KEY:
             from .hosted_bot import dan_enabled
@@ -787,7 +792,8 @@ class RoomManager:
             version = (profile + ":" + self.bot_version.split(":", 1)[-1]) if heidi and self.bot_version else self.bot_version
             if profile in HEIDI_SEARCH_PROFILE_KEYS:
                 from .hosted_bot import search_identity
-                version = profile + ":" + search_identity(HEIDI_SEARCH_MODES[profile])[:12]
+                version = profile + ":" + search_identity(HEIDI_SEARCH_MODES[profile],
+                                                          HEIDI_SEARCH_PROFILES.get(profile))[:12]
             record = online_record(room.runner, bot=heidi or os.environ.get("TUPPI_HOSTED_BOT_LEVEL") or "server",
                                    day=results_today(), bot_version=version)
             if record is not None:

@@ -44,3 +44,10 @@ from the native sources of TuppiAI d579d76 (TuppiAI-nelli18-20261208), snapshott
 change since Nelli 1.7 is tuppi_browser.c (mode 8's root-only Sym2 option, tb_configure_sym). models.json is
 unchanged. The hosted `ai/` is from TuppiAI-nelli18-20261208 with the tools of TuppiBrowser-nelli18-20261208. The Nelli 1.7 runtime
 (90b42ca7...) and the earlier ones stay retained.
+
+Release of 13 December 2026 (Heidi 2.0, Heidi 1.8, Nelli 2.0): the current runtime `02234444...` is a WASM rebuild
+from the native sources of TuppiAI 4d2c8b2 (TuppiAI-rel20-20261213), snapshotted here. Native changes since
+Nelli 1.8: the release-candidate line (Heidi 1.7's sooli searches, the broad searches of tricks 1-4 / 5-8 / 9-13 with the
+showing fix, the speed work, the coach analysis export) and mode 8's opt-in sooli searches (Nelli 2.0). models.json gains
+the role-2 record "a0" (the A0 actor). The hosted `ai/` is from TuppiAI-rel20-20261213 with the tools of TuppiBrowser-rel20-20261213. The Nelli 1.8
+runtime (737e128c...) and the earlier ones stay retained.

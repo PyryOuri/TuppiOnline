@@ -28,10 +28,12 @@ OFFLINE_BOTS = {128: "w128", 1024: "w1024"}
 #: nelli11/nelli15 Nelli 1.1/1.5, heidi10/heidi11 Heidi 1.0/1.1, heidi12 Heidi 1.2,
 #: heidi15 Heidi 1.5 (64 worlds), dan11 Dan 1.1 (64 worlds), and nelli16/heidi16
 #: Nelli 1.6/Heidi 1.6 (controller modes 8 and 7, 64 worlds), nelli17 Nelli 1.7 (mode 8 on P4) and
-#: nelli18 Nelli 1.8 (mode 8 on P4 with Sym2).
+#: nelli18 Nelli 1.8 (mode 8 on P4 with Sym2); release of 13 December 2026: heidi18 / heidi20 Heidi 1.8 / 2.0
+#: (mode 7 on models/compact_ha0, tuppi_ai.release20) and nelli20 Nelli 2.0 (mode 8 on A0 with Sym2 and the sooli
+#: searches), all 64 worlds.
 OFFLINE_NAMED_BOTS = {"heidi05": 128, "nelli11": 128, "heidi10": 1024, "heidi11": 1024, "heidi12": 1024, "dan11": 64,
                       "nelli15": 128, "heidi15": 64, "nelli16": 64, "heidi16": 64, "nelli17": 64,
-                      "nelli18": 64}
+                      "nelli18": 64, "heidi18": 64, "heidi20": 64, "nelli20": 64}
 #: The named bots whose world count is not one of OFFLINE_BOTS.
 OFFLINE_64_BOTS = frozenset(bot for bot, worlds in OFFLINE_NAMED_BOTS.items() if worlds == 64)
 _ID = re.compile(r"[A-Za-z0-9-]{16,64}")

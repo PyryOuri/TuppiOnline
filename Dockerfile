@@ -62,6 +62,10 @@ COPY --from=qualified /app/qualification/nelli17-hosted-reference.json qualifica
 COPY --from=qualified /app/qualification/compact-reference-nelli17.json qualification/compact-reference-nelli17.json
 COPY --from=qualified /app/qualification/nelli18-hosted-reference.json qualification/nelli18-hosted-reference.json
 COPY --from=qualified /app/qualification/compact-reference-nelli18.json qualification/compact-reference-nelli18.json
+COPY --from=qualified /app/qualification/nelli20-hosted-reference.json qualification/nelli20-hosted-reference.json
+COPY --from=qualified /app/qualification/compact-reference-heidi18.json qualification/compact-reference-heidi18.json
+COPY --from=qualified /app/qualification/compact-reference-heidi20.json qualification/compact-reference-heidi20.json
+COPY --from=qualified /app/qualification/compact-reference-nelli20.json qualification/compact-reference-nelli20.json
 ENV PYTHONPATH=/app/engine/src:/app/ai PYTHONDONTWRITEBYTECODE=1 \
     TUPPI_HOSTED_BOT_LEVEL=lite TUPPI_HOSTED_HEIDI10=1 TUPPI_HOSTED_DAN11=1 \
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
@@ -70,6 +74,11 @@ ENV PYTHONPATH=/app/engine/src:/app/ai PYTHONDONTWRITEBYTECODE=1 \
 # compact controller in modes 2 (Heidi 1.1), 4 (Heidi 1.2), 5 (Heidi 1.5, models/compact_sym),
 # 7 (Heidi 1.6) and 8 (the browser's Nelli 1.6, nine-word contexts; same directory; and the browser's
 # Nelli 1.7, the same mode on models/compact_nelli17, and Nelli 1.8, that with tb_configure_sym(2)).
+# Release of 13 December 2026: hosted Nelli 2.0 (lite C1H_LOOK_SYM2_SOOLI128 on A0, fix off) in qualify_heidi.py;
+# the compact controller on models/compact_ha0 with tuppi_ai.release20's settings: Heidi 1.8 (mode 7, every root),
+# Heidi 2.0 (mode 7 with the broad searches; --quick: a few roots, it is slow at 0.5 CPU) and the browser's
+# Nelli 2.0 (mode 8); and the server's spawned Heidi worker (HostedHeidiAgent profiles heidi18 and heidi20, the
+# same worker, with the fresh-worker repeat).
 RUN python qualification/qualify_lite.py \
     && python qualification/qualify_heidi.py \
     && python qualification/qualify_compact.py --no-torch --report qualification/compact-result.json \
@@ -85,6 +94,16 @@ RUN python qualification/qualify_lite.py \
          --report qualification/compact-nelli17-result.json \
     && python qualification/qualify_compact.py --no-torch --mode 8 --reference qualification/compact-reference-nelli18.json \
          --report qualification/compact-nelli18-result.json \
+    && python qualification/qualify_compact.py --no-torch --mode 7 --reference qualification/compact-reference-heidi18.json \
+         --report qualification/compact-heidi18-result.json \
+    && python qualification/qualify_compact.py --no-torch --mode 7 --quick --reference qualification/compact-reference-heidi20.json \
+         --report qualification/compact-heidi20-result.json \
+    && python qualification/qualify_compact.py --no-torch --mode 8 --reference qualification/compact-reference-nelli20.json \
+         --report qualification/compact-nelli20-result.json \
+    && python qualification/qualify_hosted_compact.py --no-torch --mode 7 --profile heidi18 \
+         --reference qualification/compact-reference-heidi18.json --report qualification/worker-heidi18-result.json \
+    && python qualification/qualify_hosted_compact.py --no-torch --mode 7 --profile heidi20 --quick \
+         --reference qualification/compact-reference-heidi20.json --report qualification/worker-heidi20-result.json \
     && python qualification/qualify_dan.py --no-torch --report qualification/dan-result.json \
     && groupadd --gid 10001 tuppi && useradd --uid 10001 --gid tuppi --no-create-home tuppi \
     && chmod +x start.sh
