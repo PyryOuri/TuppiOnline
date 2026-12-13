@@ -110,6 +110,32 @@ class Config:
     # Optional arch.build config. Omit to use the config in `init`, or set init="" for fresh weights.
     actor_config: dict | None = None
     lr_clock: str = "seconds"       # or "counted_gpu_seconds" for compute-matched decay
+    # Actor-only trace (training (e), arm L): the actor's advantage uses lam_actor on rows of trick
+    # >= lam_actor_from_trick (bids and showing rows count as trick 0), the critic keeps `lam`.
+    # lam_actor < 0 (default) = the actor uses `lam` everywhere: the original update, bit for bit.
+    lam_actor: float = -1.0
+    lam_actor_from_trick: int = 0
+    # Monitor cadence offset: evaluate when (iteration - eval_offset) % eval_every == 0, so that a
+    # continuation forked at iteration k monitors on its own clock. 0 = the original cadence.
+    eval_offset: int = 0
+
+
+# encoder columns (symmetry.py layout, ai/native/tuppi_core.c): own hand 0..51; the four showing-phase
+# position columns 1215..1218, one of them set exactly while bids are shown
+_HAND_COLUMNS = 52
+_SHOW_POS = 1215
+
+
+def row_trick(feat: torch.Tensor, dim: int, chunk: int = 65536) -> torch.Tensor:
+    """Trick number of each decision row from its packed features: 0 for bid/showing rows, else
+    14 - cards in the actor's hand (13 cards before trick 1). Long tensor on feat's device."""
+    out = torch.empty(feat.shape[0], dtype=torch.long, device=feat.device)
+    for i in range(0, feat.shape[0], chunk):
+        x = _unpack(feat[i:i + chunk], dim)
+        show = x[:, _SHOW_POS:_SHOW_POS + 4].sum(1) > 0
+        trick = 14 - x[:, :_HAND_COLUMNS].sum(1).round().long()
+        out[i:i + chunk] = torch.where(show, torch.zeros_like(trick), trick)
+    return out
 
 
 def resolve_model(name: str) -> Path:
@@ -368,7 +394,15 @@ class Learner:
                         ent_sum -= (pi * pi.clamp(min=1e-12).log()).sum()
             G, delta = trace(qa, v, team, reward, index, cfg.lam)
             q_target = qa + G
-            adv = qa - v + G
+            if cfg.lam_actor < 0:
+                adv = qa - v + G
+            else:
+                # The same trajectories and pre-update values, another lambda for the actor only.
+                G_a, _ = trace(qa, v, team, reward, index, cfg.lam_actor)
+                if cfg.lam_actor_from_trick > 0:
+                    use = row_trick(feat, self.dim) >= cfg.lam_actor_from_trick
+                    G_a = torch.where(use, G_a, G)
+                adv = qa - v + G_a
             ev = float(1.0 - (q_target - qa).var() / q_target.var().clamp(min=1e-12))
             if actor_batch is None:
                 for i in range(0, n, 65536):
@@ -542,7 +576,7 @@ class Learner:
         if timing:
             row["rollout_split"] = {k: round(float(timing[k]), 2) for k in ("choose", "sooli", "encode")}
         row["update_s"] = round(time.perf_counter() - t0 - t_roll, 2)
-        if not self.warm and (self.actor_iters == 1 or self.iteration % cfg.eval_every == 0):
+        if not self.warm and (self.actor_iters == 1 or (self.iteration - cfg.eval_offset) % cfg.eval_every == 0):
             self._judge(row)
         if cfg.milestone_every and self.iteration % cfg.milestone_every == 0 and not self.warm:
             self._milestone()
