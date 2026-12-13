@@ -4813,7 +4813,7 @@
     }
   ],
   "release": "665a3a05545e6a98345e275b8f579a2c4c994fb822efcf539f458c8ea06052dc",
-  "linux_image_executed": false,
+  "linux_image_executed": true,
   "hosted_compact": {
     "profile": "tuppi_ai_heidi12_pib8_v1",
     "name": "Heidi 1.2",
@@ -5490,5 +5490,222 @@
     ],
     "causal_confirmation": "audit_deliverables/tuppi_release_confirm_20261213 (coordinator)"
   },
-  "release_status": "Heidi 2.0 / Heidi 1.8 / Nelli 2.0 over 4116172; coordinator verifies and pushes after the owner's go; owner deploys"
+  "release_status": "Heidi 2.0 / Heidi 1.8 / Nelli 2.0 over 4116172; coordinator verifies and pushes after the owner's go; owner deploys",
+  "linux_image": {
+    "image": "tuppi-online:rel20-04",
+    "id": "sha256:979caa93587566dc1cf744aeb38de139144094e8b3a1f3a5fed14c0a456fd803",
+    "bytes": 950127865,
+    "platform": "linux/amd64 (Rosetta, one-vCPU VM)",
+    "built_from_deploy_commit": "2dd5a063405805475d29aff1defeb456c901e05f",
+    "build_qualification": "Dockerfile in-image checks passed: qualify.py W128/W1024, qualify_lite (500 deals), qualify_heidi (Nelli 1.0/1.1/1.5, hosted Nelli 1.6, 1.7, 1.8 and 2.0), qualify_compact modes 2/4/5/7/8 incl. heidi18 (31 roots), heidi20 (--quick, 9) and nelli20 (24), value error 0.0; qualify_hosted_compact heidi16 / heidi18 / heidi20 (--quick); qualify_dan",
+    "at_0.5_cpu_512mib_no_swap": {
+      "direct7_max_decision_s": 1.82,
+      "direct7h18_max_decision_s": 2.89,
+      "direct7h20_max_decision_s": 12.3,
+      "direct8n20_max_decision_s": 2.88,
+      "workerh18_max_decision_s": 2.79,
+      "workerh20_max_decision_s": 12.08,
+      "worker7_max_decision_s": 1.81,
+      "worker4_max_decision_s": 32.21,
+      "cgroup_memory_peak_bytes": {
+        "direct7": 136376320,
+        "direct7h18": 136478720,
+        "direct7h20": 136495104,
+        "direct8n20": 140021760,
+        "workerh18": 416018432,
+        "workerh20": 518774784,
+        "worker7": 394412032,
+        "worker4": 416423936
+      },
+      "nelli20_vs_nelli18_timing": {
+        "nelli20": {
+          "decisions": 499,
+          "per_deal_s": 2.1799736046998985,
+          "p50_s": 0.003508290000013403,
+          "p95_s": 0.28258698499996626,
+          "max_s": 1.604227342999934,
+          "tricks_10_13": {
+            "n": 96,
+            "p95_s": 0.27403978300003473,
+            "max_s": 1.093768921999981
+          }
+        },
+        "nelli18": {
+          "decisions": 338,
+          "per_deal_s": 3.1153821639998682,
+          "p50_s": 0.0037644559999989724,
+          "p95_s": 0.47167778000005,
+          "max_s": 1.0761734740000293,
+          "tricks_10_13": {
+            "n": 96,
+            "p95_s": 0.28161265200003527,
+            "max_s": 0.3793816730000117
+          }
+        }
+      },
+      "oom_kill": 0
+    },
+    "service_512mib": {
+      "passed": true,
+      "hosted_heidi20": false,
+      "stage_A": {
+        "tables": [
+          {
+            "label": "heidi",
+            "profile": "tuppi_ai_heidi18_a0sym64_v1",
+            "actions": 58,
+            "completedDeals": 4,
+            "turn_p95_s": 6.246335624999992
+          },
+          {
+            "label": "nelli-0",
+            "profile": "tuppi_ai_nelli20_a0sooli_v1",
+            "actions": 243,
+            "completedDeals": 18,
+            "turn_p95_s": 2.5954316660000187
+          },
+          {
+            "label": "nelli-1",
+            "profile": "tuppi_ai_nelli20_a0sooli_v1",
+            "actions": 44,
+            "completedDeals": 3,
+            "turn_p95_s": 2.7297203750000008
+          },
+          {
+            "label": "nelli-2",
+            "profile": "tuppi_ai_nelli20_a0sooli_v1",
+            "actions": 117,
+            "completedDeals": 8,
+            "turn_p95_s": 2.4773537919999944
+          },
+          {
+            "label": "tuppiai",
+            "profile": "tuppi_ai_search_v1",
+            "actions": 101,
+            "completedDeals": 7,
+            "turn_p95_s": 3.1252776669999984
+          },
+          {
+            "label": "nelli18-saved",
+            "profile": "tuppi_ai_nelli18_p4sym2_v1",
+            "actions": 188,
+            "completedDeals": 13,
+            "turn_p95_s": 2.601920708000005
+          }
+        ],
+        "rss_hwm_mib": {
+          "server": 233,
+          "heidi": 139,
+          "dan": 133
+        },
+        "cgroup_mib": {
+          "anon": 448,
+          "file": 4,
+          "current": 457,
+          "peak": 471
+        }
+      },
+      "stage_B_saved_heidi16_switch": {
+        "tables": [
+          {
+            "label": "heidi16-saved",
+            "profile": "tuppi_ai_heidi16_sym64_v1",
+            "actions": 3,
+            "completedDeals": 0,
+            "turn_p95_s": 5.063860499999952
+          },
+          {
+            "label": "nelli-0",
+            "profile": "tuppi_ai_nelli20_a0sooli_v1",
+            "actions": 243,
+            "completedDeals": 18,
+            "turn_p95_s": 2.5954316660000187
+          },
+          {
+            "label": "nelli-1",
+            "profile": "tuppi_ai_nelli20_a0sooli_v1",
+            "actions": 44,
+            "completedDeals": 3,
+            "turn_p95_s": 2.7297203750000008
+          },
+          {
+            "label": "nelli-2",
+            "profile": "tuppi_ai_nelli20_a0sooli_v1",
+            "actions": 117,
+            "completedDeals": 8,
+            "turn_p95_s": 2.4773537919999944
+          }
+        ],
+        "rss_hwm_mib": {
+          "server": 233,
+          "heidi": 144,
+          "dan": 133
+        },
+        "cgroup_mib": {
+          "anon": 453,
+          "file": 4,
+          "current": 462,
+          "peak": 475
+        }
+      },
+      "stage_D_restart": {
+        "tables": [
+          {
+            "label": "nelli-0",
+            "profile": "tuppi_ai_nelli20_a0sooli_v1",
+            "actions": 243,
+            "completedDeals": 18,
+            "turn_p95_s": 2.5954316660000187
+          },
+          {
+            "label": "nelli-1",
+            "profile": "tuppi_ai_nelli20_a0sooli_v1",
+            "actions": 44,
+            "completedDeals": 3,
+            "turn_p95_s": 2.7297203750000008
+          },
+          {
+            "label": "nelli-2",
+            "profile": "tuppi_ai_nelli20_a0sooli_v1",
+            "actions": 117,
+            "completedDeals": 8,
+            "turn_p95_s": 2.4773537919999944
+          },
+          {
+            "label": "tuppiai",
+            "profile": "tuppi_ai_search_v1",
+            "actions": 101,
+            "completedDeals": 7,
+            "turn_p95_s": 3.1252776669999984
+          },
+          {
+            "label": "nelli18-saved",
+            "profile": "tuppi_ai_nelli18_p4sym2_v1",
+            "actions": 188,
+            "completedDeals": 13,
+            "turn_p95_s": 2.601920708000005
+          }
+        ],
+        "rss_hwm_mib": {
+          "server": 187,
+          "heidi": 137,
+          "dan": 133
+        }
+      },
+      "memory_mib": {
+        "cgroup_peak_bytes_before_restart": 476.9,
+        "cgroup_peak_bytes_after_restart": 418.4,
+        "sampled_peak_bytes_max": 475.2,
+        "sampled_current_max_bytes": 475.2,
+        "sampled_anon_max_bytes": 460.4,
+        "samples": 133,
+        "oom_kill": 0
+      },
+      "heidi20_with_own_worker": "thrashed at 512 MiB (attempt 01 image, release/linux/service/service_A_B_D.json): hosted Heidi 2.0 off",
+      "report": "audit_deliverables/tuppi_rel20_release_20261213/release/linux/attempt_04/SERVICE.json"
+    },
+    "attempt_passed": true,
+    "not_run": "upgrade from the live image",
+    "records": "audit_deliverables/tuppi_rel20_release_20261213/release/linux/attempt_04"
+  }
 }
