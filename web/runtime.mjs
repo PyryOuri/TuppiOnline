@@ -204,6 +204,8 @@ export class Runtime {
       try {
         if (module._tb_configure(worlds, pointer) !== 0) throw new Error('Hakubudjetti ei ole tuettu.');
       } finally { module._free(pointer); }
+      // The match-win table (50 doubles) for ranked deals' equity changes (ranked.mjs rankedDelta0).
+      runtime.equity = Array.from(new Float64Array(equity.buffer.slice(equity.byteOffset, equity.byteOffset + equity.byteLength)));
       runtime.worlds = worlds;
       runtime.bot = bot;
       if (bot !== 'legacy') {
@@ -376,6 +378,28 @@ export class Runtime {
     return {action, values, milliseconds: performance.now() - start};
   }
 
+  // The training tab's coach (tb_analyse): runtimes built before it have no _tb_analyse, and only the look-ahead
+  // modes 5-7 answer it. The coach is Heidi 2.0 (heidi20) since the trainrank release; runtimes whose tb_analyse
+  // predates version 2 do not trace or protect its broad searches (session.mjs checks the version).
+  canAnalyse() {
+    return typeof this.m._tb_analyse === 'function' && typeof this.m._tb_analysis_size === 'function' &&
+      [5, 6, 7].includes(runtimeBotModes[this.bot]);
+  }
+
+  // Heidi's decision for the seat to act (bids in turn order) and the played action valued against it on
+  // `worlds` fresh worlds; changes no cursor and no later decision. played: a legal action or -1.
+  analyse(seat, played = -1, worlds = 128) {
+    if (!this.canAnalyse()) throw new Error('Valmentaja ei ole käytettävissä tässä peliversiossa.');
+    if (!Number.isInteger(seat) || !Number.isInteger(played) || !Number.isInteger(worlds) || worlds < 2 || worlds > 512)
+      throw new Error('Analyysin asetus on virheellinen.');
+    const start = performance.now();
+    return this.buffer(this.m._tb_analysis_size(), (pointer, read) => {
+      const status = this.m._tb_analyse(seat, played, worlds, pointer);
+      if (status < 0) throw new Error(`Valmentajan analyysi epäonnistui (${status}).`);
+      return {...parseAnalysis(read(), status), milliseconds: performance.now() - start};
+    }, 'HEAPF64');
+  }
+
   features(seat, encoder = 2) {
     return this.buffer(2048, (pointer, read) => {
       const count = this.m._tb_features(seat, encoder, pointer);
@@ -399,4 +423,38 @@ export class Runtime {
       legal: this.legalActions(seat), history: this.history(), bids: this.bids(),
       heapBytes: this.m.HEAPU8.byteLength, worlds: this.worlds};
   }
+}
+
+// tb_analyse's output (native/tuppi_browser.c, 320 doubles; NaN = not applicable) as a plain object. Version 2
+// (TuppiAI-trainrank-20261213) adds Heidi 2.0's broad search (header 34-39 and 308-312). Values are changes in the analysed seat's team's match-win probability (0…1 scale).
+export const analysisStatuses = ['searched', 'forced', 'single', 'sooli-heuristic', 'sooli-offer', 'no-world', 'sooli-play'];
+export function parseAnalysis(vector, status = vector[1]) {
+  const at = i => Number.isFinite(vector[i]) ? vector[i] : null;
+  const integer = i => at(i) === null ? null : Math.round(vector[i]);
+  const rows = (offset, stride, count, map) => Array.from({length: Math.max(0, Math.min(count, 8))}, (_, j) => map(offset + stride * j))
+    .filter(row => row.action !== null);
+  const ncand = integer(11) ?? 0, shortN = integer(13) ?? 0, h5N = integer(17) ?? 0;
+  const locations = [];
+  for (let card = 0; card < 52; card++) {
+    const shares = [0, 1, 2].map(j => at(152 + 3 * card + j) ?? 0);
+    if (shares.some(share => share > 0)) locations.push({card, shares});
+  }
+  return {status: analysisStatuses[status] ?? 'unknown', statusCode: status, version: integer(0), seat: integer(2), phase: integer(3),
+    chosen: integer(4), played: integer(5), anchor: integer(6), baseEquity: at(7), worlds: integer(8), worldsUsed: integer(9),
+    distinct: integer(10), playedIndex: integer(12), legal: integer(25), agree: at(24) === null ? null : at(24) === 1,
+    gain: at(26), gainSe: at(27), gainSePerWorld: at(31), ess: at(30), mode: integer(29), seed: [integer(32), integer(33)],
+    candidates: rows(40, 8, ncand, i => ({action: integer(i), prior: at(i + 1), flags: integer(i + 2) ?? 0, mean: at(i + 3),
+      gain: at(i + 4), se: at(i + 5), firstMean: at(i + 6), firstGain: at(i + 7)})),
+    stages: {firstSearched: at(14) === 1, firstWinner: integer(15), h5: at(16) === 1, h5Winner: integer(18),
+      recheck: at(19) === 1, recheckWinner: integer(20),
+      shortlist: rows(104, 5, Math.min(shortN, 4), i => ({action: integer(i), prior: at(i + 1), mean: at(i + 2), gain: at(i + 3), se: at(i + 4)})),
+      h5Rows: rows(124, 3, Math.min(h5N, 4), i => ({action: integer(i), gain: at(i + 1), se: at(i + 2)})),
+      recheckRows: rows(136, 3, 4, i => ({action: integer(i), gain: at(i + 1), se: at(i + 2)}))},
+    sooli: {searched: at(21) === 1, gain: at(22), se: at(23),
+      play: at(148) === null ? null : {candidates: integer(148), heuristic: integer(149), chosen: integer(150)}},
+    // scope 0 none, 1 tricks 1-4 (FC, exact tail), 2 tricks 5-8 (E8A), 3 tricks 9-13 (T13); best / gain / se on the
+    // search's own worlds (null after a stage-1 stop that kept mode 7's card); base = mode 7's card before it.
+    broad: {scope: integer(34) ?? 0, candidates: integer(35), best: integer(36), gain: at(37), se: at(38), worlds: integer(39),
+      switched: at(308) === 1, neff: at(309), stage1: integer(310), tail: integer(311), base: integer(312)},
+    locations};
 }

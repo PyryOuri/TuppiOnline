@@ -1,0 +1,309 @@
+{
+  "schema": "tuppi.browser.build.v1",
+  "compiler": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 6.0.12 (5488e0871d46d19a3209988190fa6a653126256f)",
+  "variants": {
+    "single": {
+      "compiler": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 6.0.12 (5488e0871d46d19a3209988190fa6a653126256f)",
+      "command": [
+        "/Library/Frameworks/Python.framework/Versions/3.14/bin/python3",
+        "/Users/pyryouri/Developer/toolchains/emsdk/upstream/emscripten/emcc.py",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_core.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_env.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_search.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_dd.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_mlp.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_sooli.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_sooli_policy.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_dd_wr.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_lite_net.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_browser.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_parallel.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_dan.c",
+        "-O3",
+        "-msimd128",
+        "-ffp-contract=off",
+        "-DTC_PORTABLE=1",
+        "-DTC_DD_WR_TABLE_BITS=16",
+        "-I",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native",
+        "-sMODULARIZE=1",
+        "-sEXPORT_ES6=1",
+        "-sENVIRONMENT=web,worker,node",
+        "-sALLOW_MEMORY_GROWTH=1",
+        "-sINITIAL_MEMORY=67108864",
+        "-sMAXIMUM_MEMORY=268435456",
+        "-sSTACK_SIZE=4194304",
+        "-sEXPORTED_FUNCTIONS=[\"_malloc\", \"_free\", \"_tb_api_version\", \"_tb_load_model\", \"_tb_configure\", \"_tb_init\", \"_tb_legal\", \"_tb_apply\", \"_tb_state\", \"_tb_hand\", \"_tb_history\", \"_tb_bids\", \"_tb_choose\", \"_tb_values\", \"_tb_context\", \"_tb_restore_context\", \"_tb_configure_bot\", \"_tb_restore_net_context\", \"_tb_observation_size\", \"_tb_observation\", \"_tb_features\", \"_tb_inference\", \"_tb_configure_inference\", \"_tb_belief_profile\", \"_tb_dispose\", \"_tb_belief_counters\", \"_tb_configure_bids\", \"_tb_restore_look_context\", \"_tb_configure_sym\", \"_tb_analyse\", \"_tb_analysis_size\", \"_tb_configure_sooli_search\", \"_tb_configure_sooli_play\", \"_tb_sooli_search_stats\", \"_tb_sooli_play_stats\", \"_tb_configure_early_search\", \"_tb_configure_early_search8\", \"_tb_configure_early_search13\", \"_tb_early_search_stats\", \"_tb_early_search8_stats\", \"_tb_early_search13_stats\", \"_tb_dan_context_words\", \"_tb_dan_validate_context\", \"_tb_dan_reset_deal\", \"_tb_dan_initial_context\", \"_tb_dan_choose_context\"]",
+        "-sEXPORTED_RUNTIME_METHODS=[\"HEAPU8\", \"HEAP32\", \"HEAPF32\", \"HEAPF64\"]",
+        "-o",
+        "/Users/pyryouri/Developer/TuppiBrowser-trainrank-20261213/web/assets/tuppi.mjs"
+      ],
+      "sources": [
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_core.c",
+          "sha256": "2c3f0a539f6569d0927aea0d08fc8911304a88108e84667826b5c8a0c810ecbf"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_env.c",
+          "sha256": "7b02aa7bad050740d5364c81ffe9880724b12e2017dccd0608e610c4b0e475d7"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_search.c",
+          "sha256": "e70140ca677b2f2c2729f26914053b1394120cfac74fe59e5b12b6246608da30"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_dd.c",
+          "sha256": "3ea6ec6e8dd9faab1de4f69738ebeb20d2c244e4920fa6b10a2bfc148b6a38c1"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_mlp.c",
+          "sha256": "0451e638a19b9f210256d0e917651ba3f127c72fe28fea4fb291b6de286e3d80"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_sooli.c",
+          "sha256": "02d566464c26d10dc083db291c716885d6952eb1ce7f0f474953316eb1931f55"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_sooli_policy.c",
+          "sha256": "1265bc7b7b01ac2705e5f6a871e0e8a62a565d00a33418bfd1d0106e92634ffa"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_dd_wr.c",
+          "sha256": "67940986ad69b1de1ffcb10419d9f0356a5f237179925656173a56a254e6956d"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_lite_net.c",
+          "sha256": "87c9557eec98457db23218f71801098ca99722c19372f8ffc7d6b4c4b3fb9ca6"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_browser.c",
+          "sha256": "a1f620af663b1a446d332afa0a69a28feee37aefdf4bcb249da7a09057958e49"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_parallel.c",
+          "sha256": "4b617ed288ef0858d48849fd7eec2e97d6a22a6ceb2248291e1c16e8fbab5faf"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_dan.c",
+          "sha256": "8442de9c85eac8d3fa1d4d8bc285df1a06e79d430d4539011c908278aac9f296"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/showing_constraints.h",
+          "sha256": "f641aa73bfe8373c8b88329f842d268a12d64b87791a9c501c1f0a911975afea"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_core.h",
+          "sha256": "a8381d648485c0e6355948c28c9537e8d2d9594980ae9e6f5792057c6f552db2"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_dan.h",
+          "sha256": "cab691b49d49715c36d513d44ce6ab49a33d9b1b6f0e9f3d8553aa596fc7dda3"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_hot.h",
+          "sha256": "cf71ed84703814a63791e3446b26be9ae31050dd957e6023a1378ab01bf88dcd"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_matrix.h",
+          "sha256": "b43a4012dbe18c575f70c019b2352014b5a105358882aaf4bcd6c94fda822969"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_mlp.h",
+          "sha256": "89f7b352ba52edfedc289f9e47dc134957907568c481500412714e368f92f372"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_parallel.h",
+          "sha256": "b5ba0046c642d3cc9004ad53d3fe0f7efb6a276e5f6918529dd06071bb86804b"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_prof.h",
+          "sha256": "c2a0b4037687affdc1f1d8b59934e0a710fb95e801d560667d0d5d021f01e5ba"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_sooli_key.h",
+          "sha256": "8e1eba9c4a58d469d3045ea9d1810b911fe4fcb35991e5cf3febab084c08c3f6"
+        }
+      ],
+      "outputs": [
+        {
+          "file": "tuppi.mjs",
+          "bytes": 11265,
+          "sha256": "352b881e7acf3d911b96dbcb4b46b8942d970b6cc7a768ae87b0e7d6fd8c6228"
+        },
+        {
+          "file": "tuppi.wasm",
+          "bytes": 205065,
+          "sha256": "776bacf6d8c0dc2a2042a3c9cb4b49e912bb2ba83f2627345267fb33b371dbf0"
+        }
+      ]
+    },
+    "threads": {
+      "compiler": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 6.0.12 (5488e0871d46d19a3209988190fa6a653126256f)",
+      "command": [
+        "/Library/Frameworks/Python.framework/Versions/3.14/bin/python3",
+        "/Users/pyryouri/Developer/toolchains/emsdk/upstream/emscripten/emcc.py",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_core.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_env.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_search.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_dd.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_mlp.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_sooli.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_sooli_policy.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_dd_wr.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_lite_net.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_browser.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_parallel.c",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native/tuppi_dan.c",
+        "-O3",
+        "-msimd128",
+        "-ffp-contract=off",
+        "-DTC_PORTABLE=1",
+        "-DTC_DD_WR_TABLE_BITS=16",
+        "-I",
+        "/Users/pyryouri/Developer/TuppiAI-trainrank-20261213/native",
+        "-sMODULARIZE=1",
+        "-sEXPORT_ES6=1",
+        "-sENVIRONMENT=web,worker,node",
+        "-sALLOW_MEMORY_GROWTH=1",
+        "-sINITIAL_MEMORY=67108864",
+        "-sMAXIMUM_MEMORY=268435456",
+        "-sSTACK_SIZE=4194304",
+        "-sEXPORTED_FUNCTIONS=[\"_malloc\", \"_free\", \"_tb_api_version\", \"_tb_load_model\", \"_tb_configure\", \"_tb_init\", \"_tb_legal\", \"_tb_apply\", \"_tb_state\", \"_tb_hand\", \"_tb_history\", \"_tb_bids\", \"_tb_choose\", \"_tb_values\", \"_tb_context\", \"_tb_restore_context\", \"_tb_configure_bot\", \"_tb_restore_net_context\", \"_tb_observation_size\", \"_tb_observation\", \"_tb_features\", \"_tb_inference\", \"_tb_configure_inference\", \"_tb_belief_profile\", \"_tb_dispose\", \"_tb_belief_counters\", \"_tb_configure_bids\", \"_tb_restore_look_context\", \"_tb_configure_sym\", \"_tb_analyse\", \"_tb_analysis_size\", \"_tb_configure_sooli_search\", \"_tb_configure_sooli_play\", \"_tb_sooli_search_stats\", \"_tb_sooli_play_stats\", \"_tb_configure_early_search\", \"_tb_configure_early_search8\", \"_tb_configure_early_search13\", \"_tb_early_search_stats\", \"_tb_early_search8_stats\", \"_tb_early_search13_stats\", \"_tb_dan_context_words\", \"_tb_dan_validate_context\", \"_tb_dan_reset_deal\", \"_tb_dan_initial_context\", \"_tb_dan_choose_context\"]",
+        "-sEXPORTED_RUNTIME_METHODS=[\"HEAPU8\", \"HEAP32\", \"HEAPF32\", \"HEAPF64\", \"PThread\"]",
+        "-pthread",
+        "-sPTHREAD_POOL_SIZE=3",
+        "-sPTHREAD_POOL_SIZE_STRICT=2",
+        "-sPTHREAD_POOL_DELAY_LOAD=0",
+        "-sDEFAULT_PTHREAD_STACK_SIZE=2097152",
+        "--post-js",
+        "/Users/pyryouri/Developer/TuppiBrowser-trainrank-20261213/tools/thread_runtime.js",
+        "-o",
+        "/Users/pyryouri/Developer/TuppiBrowser-trainrank-20261213/web/assets/tuppi-thread.mjs"
+      ],
+      "sources": [
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_core.c",
+          "sha256": "2c3f0a539f6569d0927aea0d08fc8911304a88108e84667826b5c8a0c810ecbf"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_env.c",
+          "sha256": "7b02aa7bad050740d5364c81ffe9880724b12e2017dccd0608e610c4b0e475d7"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_search.c",
+          "sha256": "e70140ca677b2f2c2729f26914053b1394120cfac74fe59e5b12b6246608da30"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_dd.c",
+          "sha256": "3ea6ec6e8dd9faab1de4f69738ebeb20d2c244e4920fa6b10a2bfc148b6a38c1"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_mlp.c",
+          "sha256": "0451e638a19b9f210256d0e917651ba3f127c72fe28fea4fb291b6de286e3d80"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_sooli.c",
+          "sha256": "02d566464c26d10dc083db291c716885d6952eb1ce7f0f474953316eb1931f55"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_sooli_policy.c",
+          "sha256": "1265bc7b7b01ac2705e5f6a871e0e8a62a565d00a33418bfd1d0106e92634ffa"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_dd_wr.c",
+          "sha256": "67940986ad69b1de1ffcb10419d9f0356a5f237179925656173a56a254e6956d"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_lite_net.c",
+          "sha256": "87c9557eec98457db23218f71801098ca99722c19372f8ffc7d6b4c4b3fb9ca6"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_browser.c",
+          "sha256": "a1f620af663b1a446d332afa0a69a28feee37aefdf4bcb249da7a09057958e49"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_parallel.c",
+          "sha256": "4b617ed288ef0858d48849fd7eec2e97d6a22a6ceb2248291e1c16e8fbab5faf"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_dan.c",
+          "sha256": "8442de9c85eac8d3fa1d4d8bc285df1a06e79d430d4539011c908278aac9f296"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/showing_constraints.h",
+          "sha256": "f641aa73bfe8373c8b88329f842d268a12d64b87791a9c501c1f0a911975afea"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_core.h",
+          "sha256": "a8381d648485c0e6355948c28c9537e8d2d9594980ae9e6f5792057c6f552db2"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_dan.h",
+          "sha256": "cab691b49d49715c36d513d44ce6ab49a33d9b1b6f0e9f3d8553aa596fc7dda3"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_hot.h",
+          "sha256": "cf71ed84703814a63791e3446b26be9ae31050dd957e6023a1378ab01bf88dcd"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_matrix.h",
+          "sha256": "b43a4012dbe18c575f70c019b2352014b5a105358882aaf4bcd6c94fda822969"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_mlp.h",
+          "sha256": "89f7b352ba52edfedc289f9e47dc134957907568c481500412714e368f92f372"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_parallel.h",
+          "sha256": "b5ba0046c642d3cc9004ad53d3fe0f7efb6a276e5f6918529dd06071bb86804b"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_prof.h",
+          "sha256": "c2a0b4037687affdc1f1d8b59934e0a710fb95e801d560667d0d5d021f01e5ba"
+        },
+        {
+          "path": "TuppiAI-trainrank-20261213/native/tuppi_sooli_key.h",
+          "sha256": "8e1eba9c4a58d469d3045ea9d1810b911fe4fcb35991e5cf3febab084c08c3f6"
+        },
+        {
+          "path": "TuppiBrowser-trainrank-20261213/tools/thread_runtime.js",
+          "sha256": "ba365647c3022169c67b9bd7cece325ea564e5e2808788ec6a7ce79cc105d2b0"
+        }
+      ],
+      "outputs": [
+        {
+          "file": "tuppi-thread.mjs",
+          "bytes": 25630,
+          "sha256": "05b227ea2aa33a1207e0d4a80ff54662752115a45f024c7183f21fbb200ccfb0"
+        },
+        {
+          "file": "tuppi-thread.wasm",
+          "bytes": 220104,
+          "sha256": "75a4e6307c1a1c3ae8c584abdc8f2b35d2a08fdea5639816bfcac01555b46b35"
+        }
+      ]
+    }
+  },
+  "outputs": [
+    {
+      "file": "tuppi.mjs",
+      "bytes": 11265,
+      "sha256": "352b881e7acf3d911b96dbcb4b46b8942d970b6cc7a768ae87b0e7d6fd8c6228"
+    },
+    {
+      "file": "tuppi.wasm",
+      "bytes": 205065,
+      "sha256": "776bacf6d8c0dc2a2042a3c9cb4b49e912bb2ba83f2627345267fb33b371dbf0"
+    },
+    {
+      "file": "tuppi-thread.mjs",
+      "bytes": 25630,
+      "sha256": "05b227ea2aa33a1207e0d4a80ff54662752115a45f024c7183f21fbb200ccfb0"
+    },
+    {
+      "file": "tuppi-thread.wasm",
+      "bytes": 220104,
+      "sha256": "75a4e6307c1a1c3ae8c584abdc8f2b35d2a08fdea5639816bfcac01555b46b35"
+    }
+  ]
+}

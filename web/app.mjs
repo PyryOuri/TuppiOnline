@@ -11,6 +11,8 @@ import {LobbyView, lobbyPresentation, invitationURL, roomCodeFromInput, standInA
   takeableSeats, watcherSeatNames} from './lobby.mjs';
 import {loadPreferences, savePreferences} from './preferences.mjs';
 import {liveDealFromObservation, liveDealFromResult, liveDealSteps, liveTimeline, timelinePart} from './live.mjs';
+import {coachBot, coachWorlds, coachOpponents, coachShouldPause, coachAnalysisPresentation, coachCaveat, renderCoachPanel} from './coach.mjs';
+import {rankedPool, rankedEstimate, rankedPoints, rankedMinimumDeals, rankedSaveSchema} from './ranked.mjs';
 import {ReplayViewer, viewerMatchFromRecord, viewerMatchFromSave, viewerMatchesFromText, viewerReadFile, viewerReplayFile, viewerCompass, viewerSpeeds} from './replay.mjs';
 
 const $ = id => document.getElementById(id);
@@ -59,6 +61,17 @@ let pendingWrites = 0, saveFailed = false, durableIdentity = null, saveIdentityK
 let previousRecord = null, previousSave = null, recoveryKnown = false, localReadable = false, changingLocal = false, hasLocalRecord = false;
 let activeIdentity = packagedRuntimeIdentity, repairIdentity = packagedRuntimeIdentity;
 let replacementPending = false;
+// The training tab (Harjoittelu): its own worker generation and save (keys training / training-previous);
+// lastSave stays the normal match's. trainingUnavailable: why this engine cannot coach (old runtime).
+let trainingMode = false, trainingSave = null, trainingUnavailable = null, trainingReadable = false, trainingRaw = false;
+// A replacement of the training match (a new one over a saved one) that has not yet been stored: kept across a
+// retry, so the old match still goes to training-previous (Codex batch 2 release item).
+let trainingReplacementPending = false;
+// The ranked mode (Tasokoe): its own save (keys ranked / ranked-previous), never in the outboxes.
+let rankedMode = false, rankedSave = null, rankedReadable = false, rankedRaw = false, rankedReplacementPending = false;
+const trainingSchema = 'tuppi.browser.training.v1';
+// The save of the local mode now shown (normal match, training match or ranked series).
+const modeSave = () => trainingMode ? trainingSave : rankedMode ? rankedSave : lastSave;
 let preferences = loadPreferences();
 let expandedHand = preferences.expandedHand, detailSeat = null;
 let leaderboardEntries = null, leaderboardFetched = 0, leaderboardLoading = false, matchEndCounted = false;
@@ -135,7 +148,25 @@ function renderHome() {
   $('home-online-other').hidden = !networkEnabled || !resumable;
   $('home-online-other').disabled = $('home-online').disabled;
   $('home-local').disabled = !entryReady || !writeAccess || !localReadable || changingLocal || navigationPending || entryPending;
-  $('home-local').textContent = lastSave || (worker && !networkClient) ? 'Jatka omaa peliä' : 'Pelaa botteja vastaan';
+  $('home-local').textContent = lastSave || (worker && !networkClient && !trainingMode && !rankedMode) ? 'Jatka omaa peliä' : 'Pelaa botteja vastaan';
+  const coachName = heidiNames[coachBot];
+  $('home-training-coach').textContent = `Valmentaja: ${coachName}`;
+  const trainingActive = Boolean(trainingSave || (worker && trainingMode));
+  $('home-training').disabled = !entryReady || !writeAccess || !trainingReadable || changingLocal || navigationPending || entryPending ||
+    Boolean(trainingUnavailable);
+  $('home-training').textContent = trainingActive ? 'Jatka harjoittelua' : 'Aloita harjoittelu';
+  $('home-training-new').hidden = !trainingActive; $('home-training-new').disabled = $('home-training').disabled;
+  $('home-training-opponents').disabled = $('home-training').disabled;
+  $('home-training-copy').textContent = trainingUnavailable ?? (trainingActive ?
+    `Harjoitusottelusi jatkuu. ${coachName} arvioi jokaisen siirtosi.` :
+    `Pelaa botteja vastaan; ${coachName} kertoo jokaisen siirtosi jälkeen, mitä itse pelaisi ja kuinka paljon eroa siirroilla on.`);
+  const rankedActive = Boolean(rankedSave || (worker && rankedMode));
+  $('home-ranked').disabled = !entryReady || !writeAccess || !rankedReadable || changingLocal || navigationPending || entryPending;
+  $('home-ranked').textContent = rankedActive ? 'Jatka tasokoetta' : 'Aloita tasokoe';
+  $('home-ranked-estimate').hidden = !rankedSave?.results?.length;
+  if (rankedSave?.results) $('home-ranked-copy').textContent = `Pelattuja tasokoejakoja ${rankedSave.results.length}. ` +
+    (rankedSave.results.length - rankedSave.resetAt >= rankedMinimumDeals ? 'Arvio on katsottavissa.' :
+      `Arvio näytetään ${rankedMinimumDeals} jaon jälkeen.`);
   $('home-viewer-own').disabled = !viewerMatchFromSave(lastSave);
   $('home-local-copy').textContent = lastSave ? 'Tallennettu ottelusi jatkuu siitä, mihin jäit.' : 'Pelaa omaan tahtiin. Ottelu tallentuu tälle laitteelle.';
   $('network-toggle').hidden = !networkEnabled || !networkClient?.session;
@@ -145,11 +176,11 @@ function renderHome() {
 function showGame() {
   screen = 'game'; $('home').hidden = true; $('viewer').hidden = true; $('game').hidden = $('game-footer').hidden = false;
   renderViewerToggle();
-  $('mode-label').textContent = !networkClient?.session ? '· Paikallinen peli' :
+  $('mode-label').textContent = !networkClient?.session ? (trainingMode ? '· Harjoittelu' : rankedMode ? '· Tasokoe' : '· Paikallinen peli') :
     `· ${networkClient.session.watching ? 'Katsot huonetta' : 'Verkkopeli'} ${networkClient.session.room_code}`;
   const botName = networkClient?.session ?
     (onlineHeidiNames[networkClient.session.lobby?.bot_profile] ?? '') :
-    heidiNames[view?.bot ?? lastSave?.bot];
+    heidiNames[view?.bot ?? modeSave()?.bot];
   if (botName) $('mode-label').textContent += ` · ${botName}`;
 }
 function showHome() {
@@ -198,11 +229,92 @@ async function enterLocalPlay() {
   try {
     awaitingNetworkGame = false; $('network-dialog').close();
     if (networkClient || savedNetwork?.active) await returnToLocal();
-    else if (worker) { showGame(); render(); }
+    else if (worker && !trainingMode && !rankedMode) { showGame(); render(); }
     else if (!lastSave || !packagedRuntimeIdentity || lastSave.identity === packagedRuntimeIdentity) boot(lastSave);
     else await resumeLocal(lastSave);
   } catch (error) { localFailure(error); }
   finally { navigationPending = false; renderHome(); }
+}
+// The training tab: continue the saved training match (or the running one), or start a new one with the
+// chosen opponents. A training save from an older engine is kept as training-previous and a new one starts.
+async function enterTraining({fresh = false} = {}) {
+  if (!entryReady || !writeAccess || !trainingReadable || changingLocal || navigationPending || entryPending || trainingUnavailable) return;
+  if (fresh && (trainingSave || (worker && trainingMode)) &&
+      !confirm('Aloitetaanko uusi harjoitusottelu? Nykyinen harjoitusottelu siirtyy palautuskopioksi. Tavallinen ottelusi säilyy ennallaan.')) return;
+  navigationToken++; navigationPending = true; renderHome();
+  try {
+    awaitingNetworkGame = false; $('network-dialog').close();
+    if (networkClient || savedNetwork?.active) {
+      // Leave the room view as returnToLocal does, without resuming the normal match.
+      const session = networkClient?.session ?? savedNetwork;
+      networkClient?.close(); networkClient = null; connectionState = {phase: 'local'}; renderConnection();
+      if (session) { session.active = false; await storeNetwork(session); savedNetwork = session.released ? null : session; }
+      if (!offlineStarted) { offlineStarted = true; offline.start(); }
+    }
+    if (!fresh && worker && trainingMode) { showGame(); render(); return; }
+    const usable = !fresh && trainingSave && (!packagedRuntimeIdentity || trainingSave.identity === packagedRuntimeIdentity);
+    worker?.terminate(); generation++; cancelReveal(); busy = true;
+    await saveQueue.catch(() => {});
+    boot(usable ? trainingSave : null, {training: true, replace: !usable && (Boolean(trainingSave) || trainingRaw),
+      opponents: $('home-training-opponents').value});
+  } catch (error) { localFailure(error); }
+  finally { navigationPending = false; renderHome(); }
+}
+// The ranked mode: continue the series (or the running one) or start one. A series of another pool or engine is
+// kept as ranked-previous and a new series starts (a pool is bound to its bot; old series stay readable).
+async function enterRanked() {
+  if (!entryReady || !writeAccess || !rankedReadable || changingLocal || navigationPending || entryPending) return;
+  navigationToken++; navigationPending = true; renderHome();
+  try {
+    awaitingNetworkGame = false; $('network-dialog').close();
+    if (networkClient || savedNetwork?.active) {
+      const session = networkClient?.session ?? savedNetwork;
+      networkClient?.close(); networkClient = null; connectionState = {phase: 'local'}; renderConnection();
+      if (session) { session.active = false; await storeNetwork(session); savedNetwork = session.released ? null : session; }
+      if (!offlineStarted) { offlineStarted = true; offline.start(); }
+    }
+    if (worker && rankedMode) { showGame(); render(); return; }
+    const usable = rankedSave && rankedSave.pool === rankedPool.sha256 && (!packagedRuntimeIdentity || rankedSave.identity === packagedRuntimeIdentity);
+    if (rankedSave && !usable && !confirm('Tasokokeen tallennus on aiemmasta peliversiosta tai jakopaketista. Aloitetaanko uusi tasokoesarja? ' +
+        'Aiempi sarja säilyy palautuskopiona.')) return;
+    worker?.terminate(); generation++; cancelReveal(); busy = true;
+    await saveQueue.catch(() => {});
+    boot(usable ? rankedSave : null, {ranked: true, replace: !usable && (Boolean(rankedSave) || rankedRaw)});
+  } catch (error) { localFailure(error); }
+  finally { navigationPending = false; renderHome(); }
+}
+// The estimate (measure 1): shown only when the player opens it, and as a level only from 30 deals.
+function showRankedEstimate() {
+  const save = rankedSave;
+  const results = save?.results ?? [], since = save?.resetAt ?? 0, estimate = rankedEstimate(results, since);
+  const lines = [];
+  $('ranked-summary').textContent = !estimate.n ? 'Et ole vielä pelannut tasokoejakoja.' : !estimate.enough ?
+    `Liian vähän jakoja arvioon: ${estimate.n} / ${rankedMinimumDeals}.` :
+    `Tasosi Heidi 2.0:aan verrattuna: ${rankedPoints(estimate.level)} %-yks. jakoa kohden ` +
+    `(95 %:n väli ${rankedPoints(estimate.low)} … ${rankedPoints(estimate.high)}).`;
+  lines.push(`Arvioon laskettuja jakoja: ${estimate.n}${since ? ` (arvio nollattu ${since} jaon jälkeen)` : ''}.`);
+  lines.push(`Pelattuja jakoja yhteensä: ${results.length}${save?.n ? ` / ${save.n} jakopaketin jaosta` : ''}.`);
+  if (estimate.enough) lines.push(estimate.low > 0 ? 'Väli on kokonaan nollan yläpuolella: pelaat näissä jaoissa paremmin kuin Heidi 2.0.' :
+    estimate.high < 0 ? 'Väli on kokonaan nollan alapuolella: Heidi 2.0 pelaa näissä jaoissa paremmin.' :
+    'Väli sisältää nollan: eroa Heidi 2.0:aan ei vielä voi erottaa.');
+  $('ranked-lines').replaceChildren(...lines.map(text => { const item = document.createElement('li'); item.textContent = text; return item; }));
+  $('ranked-export').disabled = !results.length; $('ranked-reset').disabled = !estimate.n;
+  openDialog('ranked-dialog');
+}
+async function exportRankedResults() {
+  const save = rankedSave; if (!save?.results?.length) return;
+  const estimate = rankedEstimate(save.results, save.resetAt);
+  const document_ = {schema: 'tuppi.ranked.results.v1', pool: save.pool, bot: save.bot, identity: save.identity, resetAt: save.resetAt,
+    estimate, results: save.results};
+  const blob = new Blob([JSON.stringify(document_, null, 2)], {type: 'application/json'});
+  const url = URL.createObjectURL(blob), link = document.createElement('a');
+  link.href = url; link.download = 'tuppi-tasokoe-tulokset.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function resetRankedEstimate() {
+  if (!rankedSave?.results?.length || !confirm('Nollataanko arvio? Pelatut jaot eivät palaa jakopakettiin.')) return;
+  if (worker && rankedMode) post('ranked-reset');
+  else { rankedSave = {...rankedSave, resetAt: rankedSave.results.length}; await store(rankedSave, {key: 'ranked'}); }
+  $('ranked-dialog').close(); renderHome();
 }
 const startup = detail => dispatchEvent(new CustomEvent('tuppi-startup', {detail}));
 function post(type, extra = {}) {
@@ -220,7 +332,7 @@ function post(type, extra = {}) {
     return;
   }
   if (!worker) return;
-  if (!['delay', 'reveal-done'].includes(type)) { busy = true; keyboard.reset(); keyboardFeedback = ''; render(); }
+  if (!['delay', 'reveal-done', 'coach-continue'].includes(type)) { busy = true; keyboard.reset(); keyboardFeedback = ''; render(); }
   worker.postMessage({type, generation, ...extra});
 }
 
@@ -348,10 +460,14 @@ function renderHistory(completed) {
 function render() {
   renderViewerToggle();
   renderLocalChoices(); renderNetworkControls(); renderHome();
-  $('export').disabled = !lastSave;
+  $('export').disabled = !modeSave();
   for (const id of ['worlds', 'pacing', 'new-game', 'import']) $(id).disabled = Boolean(networkClient);
   for (const id of ['worlds', 'new-game', 'import']) $(id).disabled ||= changingLocal || !writeAccess || !localReadable;
+  $('worlds').disabled ||= trainingMode || rankedMode;
+  $('new-game').textContent = trainingMode ? 'Uusi harjoitusottelu' : 'Uusi ottelu';
+  $('new-game').hidden = rankedMode; $('import').disabled ||= rankedMode;
   if (!view) {
+    renderCoachPanel($('coach-panel'), null);
     $('history-section').hidden = true;
     handView.render([], {allowed: []}); layoutHand(); $('bid-reveal').replaceChildren(); $('trick').replaceChildren(); delete $('trick').dataset.cards;
     $('own-seat-details').disabled = $('hand-details').disabled = true;
@@ -425,6 +541,8 @@ function render() {
   $('bidding-banner').hidden = view.phase !== 0 || revealing;
   let prompt;
   if (revealing) prompt = 'Tarjoukset paljastetaan – peli jatkuu, kun kortit häviävät.';
+  else if (view.phase === 2 && view.ranked) prompt = view.ranked.exhausted ? 'Kaikki tasokokeen jaot on pelattu. Kiitos!' :
+    view.ranked.last ? `Tasokoejako ${view.ranked.results} päättyi: ${view.ranked.last.score.join('–')} → ${view.ranked.last.after.join('–')}.` : 'Jako päättyi.';
   else if (view.phase === 2) prompt = view.terminal ? (view.score0 >= 52 ? 'Sinä ja parisi voititte ottelun.' : 'Vastustajat voittivat ottelun.') : 'Jako päättyi.';
   else if (busy || view.thinking) prompt = view.actor === 0 ? 'Käsitellään siirtoa…' : `${seatNames[view.actor]} miettii…`;
   else if (view.phase === 0) prompt = 'Lukitse tarjous';
@@ -433,6 +551,7 @@ function render() {
   else if (view.phase === 5) prompt = 'Palauta yksi kortti soolin pelaajalle.';
   else prompt = 'Sinun vuorosi pelata';
   if (!revealing && view.prompt) prompt = view.prompt;
+  if (!revealing && view.training?.waitingCoach) prompt = 'Lue valmentajan palaute ja jatka.';
   $('prompt').textContent = prompt;
   $('table-status').textContent = view.phase === 0 && canSelect() ? 'Sinun vuorosi tarjota' : prompt;
   $('table-status').classList.toggle('our-turn', canSelect());
@@ -444,6 +563,8 @@ function render() {
   $('play-card').disabled = !canSelect() || selectedCard === null || !legalCards(view, bidContract).includes(selectedCard);
   $('sooli-controls').hidden = view.phase !== 3 || view.actor !== 0 || revealing;
   $('next-controls').hidden = Boolean(networkClient) || view.phase !== 2 || Boolean(view.terminal);
+  $('ranked-estimate').hidden = !rankedMode;
+  $('next-deal').hidden = Boolean(view.ranked?.exhausted);
   $('analyse-deal').hidden = !analysisRequest(view.completed?.at(-1));
   // A decided deal (result 0-0 whatever is played) can be conceded: online by
   // any player at any time, offline on the player's turn (the bots are idle).
@@ -485,8 +606,12 @@ function render() {
     `Pikanäppäimet: ${view.phase === 0 ? 'N NOLO · R RAMI · ' : ''}H/D/C/S maa · arvo · ←/→ valinta · Enter vahvistaa` : '';
   $('keyboard-prompt').classList.toggle('armed', Boolean(keyboard.prompt || keyboardFeedback));
   renderHistory(view.completed);
+  renderCoachPanel($('coach-panel'), trainingMode && !networkClient ? view.training : null,
+    {onContinue: continueCoach, coachName: heidiNames[view.training?.coachBot ?? coachBot], phase: view.phase});
   const result = view.watching ? null : matchSummary(view);
-  if (result && !networkClient && lastSave) queueOfflineResult(lastSave);
+  // Training matches are coached: never in the results or match-record outboxes.
+  // Ranked deals are never terminal matches (RankedSession) and are not reported either.
+  if (result && !networkClient && lastSave && !trainingMode && !rankedMode) queueOfflineResult(lastSave);
   // The request waits for the room's lock, which the server holds until it has credited this match.
   if (result && networkClient && !matchEndCounted) { matchEndCounted = true; refreshLeaderboard(true); }
   if (!result) matchEndCounted = false;
@@ -565,12 +690,23 @@ function enableTurnAudio() {
   try { turnAudio ??= new (globalThis.AudioContext ?? globalThis.webkitAudioContext)(); turnAudio.resume?.(); } catch { turnAudio = null; }
 }
 
-function boot(save = null, {replace = false, engine = new URL('./worker.mjs', import.meta.url), identity = save?.identity ?? packagedRuntimeIdentity} = {}) {
+function boot(save = null, {replace = false, engine = new URL('./worker.mjs', import.meta.url), identity = save?.identity ?? packagedRuntimeIdentity,
+    training = false, ranked = false, opponents = coachOpponents[0]} = {}) {
   if (!writeAccess) { status('Peli on avoinna toisessa välilehdessä tai selain ei tue turvallista paikallistallennusta.', true); return; }
-  if (save) lastSave = structuredClone(save);
+  trainingMode = training; rankedMode = ranked;
+  const special = training || ranked;
+  if (save && training) trainingSave = structuredClone(save);
+  else if (save && ranked) rankedSave = structuredClone(save);
+  else if (save) lastSave = structuredClone(save);
   activeIdentity = identity;
-  replacementPending ||= replace;
-  let replaceOnCheckpoint = replacementPending;
+  // A pending replacement stays pending until a checkpoint of the new match is stored, also across a retry
+  // (which boots the new match's own unsaved checkpoint): the old record then still goes to its recovery copy.
+  if (training) trainingReplacementPending ||= replace;
+  else if (ranked) rankedReplacementPending ||= replace;
+  else replacementPending ||= replace;
+  // A training match's or ranked series' checkpoints go to their own keys; their replacement copy never touches the normal pair.
+  let replaceOnCheckpoint = training ? trainingReplacementPending : ranked ? rankedReplacementPending : replacementPending;
+  const storageKey = training ? 'training' : ranked ? 'ranked' : 'current';
   showGame();
   $('saved').textContent = 'Pelisi tallentuu tälle laitteelle.';
   $('mode-label').textContent = '· Paikallinen peli';
@@ -587,19 +723,21 @@ function boot(save = null, {replace = false, engine = new URL('./worker.mjs', im
   worker.onmessage = ({data}) => {
     if (data.generation !== generation) return;
     if (data.type === 'checkpoint') {
-      lastSave = data.save; pendingWrites++; $('saved').textContent = 'Tallennetaan…'; render();
+      if (training) trainingSave = data.save; else if (ranked) rankedSave = data.save; else lastSave = data.save;
+      pendingWrites++; $('saved').textContent = 'Tallennetaan…'; render();
       saveQueue = saveQueue.catch(() => {}).then(async () => {
         const replaced = replaceOnCheckpoint;
-        if (replaced) recoveryKnown = false;
-        await store(data.save, {replace: replaced});
+        if (replaced && !special) recoveryKnown = false;
+        await store(data.save, {replace: replaced, key: storageKey});
         replaceOnCheckpoint = false;
-        replacementPending = false;
+        if (training) trainingReplacementPending = false; else if (ranked) rankedReplacementPending = false; else replacementPending = false;
         if (currentGeneration === generation) {
-          pendingWrites--; durableIdentity = data.save.identity; saveIdentityKnown = true;
+          pendingWrites--;
+          if (!special) { durableIdentity = data.save.identity; saveIdentityKnown = true; }
           $('saved').textContent = pendingWrites ? 'Tallennetaan…' : 'Tallennettu tälle laitteelle';
           if (Number.isInteger(data.checkpointId)) targetWorker.postMessage({type: 'checkpoint-saved', generation, checkpointId: data.checkpointId});
           render();
-          if (replaced) await refreshRecoveryCopy();
+          if (replaced && !special) await refreshRecoveryCopy();
         }
       }).catch(error => { if (currentGeneration === generation) {
         pendingWrites--; saveFailed = true;
@@ -615,6 +753,8 @@ function boot(save = null, {replace = false, engine = new URL('./worker.mjs', im
       if (!view.waitingHuman || old?.dealNumber !== view.dealNumber || old?.phase !== view.phase) {
         selectedCard = null; keyboard.reset(); keyboardFeedback = '';
       }
+      // Feedback the player chose not to stop for continues at once (Settings: stop only at mistakes).
+      if (view.training?.waitingCoach && !coachShouldPause(view.training.coaching.at(-1), preferences.coachOnlyMistakes)) continueCoach();
       if (view.revealing && revealKey !== `${view.dealNumber}:${JSON.stringify(view.bids)}`) startReveal();
       else render();
     } else if (data.type === 'loading') {
@@ -622,8 +762,9 @@ function boot(save = null, {replace = false, engine = new URL('./worker.mjs', im
     } else if (data.type === 'ready') {
       busy = false; render(); status(''); offline.refresh();
     } else if (data.type === 'error') {
+      if (training && !view && /ei tue harjoittelua/.test(data.message)) { trainingUnavailable = data.message; trainingMode = false; }
       if (!view) startup({error: data.message});
-      else { status(data.message, true); $('retry').hidden = !lastSave; }
+      else { status(data.message, true); $('retry').hidden = !modeSave(); }
       busy = false; render();
     }
   };
@@ -631,12 +772,29 @@ function boot(save = null, {replace = false, engine = new URL('./worker.mjs', im
     if (currentGeneration !== generation || worker !== targetWorker) return;
     busy = false;
     if (!view) startup({error: event.message || 'Paikallisen pelimoottorin lataus epäonnistui.'});
-    else { status('Pelin laskenta keskeytyi. Voit jatkaa viimeisestä tallennetusta siirrosta.', true); $('retry').hidden = !lastSave; }
+    else { status('Pelin laskenta keskeytyi. Voit jatkaa viimeisestä tallennetusta siirrosta.', true); $('retry').hidden = !modeSave(); }
     render();
   };
+  if (training) {
+    const bot = save?.bot ?? opponents;
+    $('mode-label').textContent = `· Harjoittelu · ${heidiNames[bot] ?? bot}`;
+    worker.postMessage({type: 'init', generation, mode: 'training', worlds: 64, bot, coachBot, coachWorlds,
+      delay: Number($('pacing').value), save});
+    return;
+  }
+  if (ranked) {
+    $('mode-label').textContent = '· Tasokoe · Heidi 2.0';
+    worker.postMessage({type: 'init', generation, mode: 'ranked', worlds: 64, bot: 'heidi20', delay: Number($('pacing').value), save});
+    return;
+  }
   const {worlds, bot} = botSelection(save); $('worlds').value = bot === 'legacy' ? String(worlds) : bot;
   $('mode-label').textContent = `· Paikallinen peli${heidiNames[bot] ? ' · ' + heidiNames[bot] : ''}`;
   worker.postMessage({type: 'init', generation, worlds, bot, delay: Number($('pacing').value), save});
+}
+function continueCoach() {
+  if (!trainingMode || !view?.training?.waitingCoach) return;
+  view.training.waitingCoach = false;
+  post('coach-continue'); render();
 }
 
 document.querySelectorAll('[data-contract]').forEach(button => { button.onclick = () => selectContract(Number(button.dataset.contract)); });
@@ -659,6 +817,9 @@ document.addEventListener('keydown', event => {
         !event.target?.closest?.('input, textarea, select')) viewer.handleKey(event);
     return;
   }
+  // Training: Enter continues after the coach's feedback, as the Jatka button.
+  if (trainingMode && view?.training?.waitingCoach && event.key === 'Enter' && !event.repeat && !document.querySelector('dialog[open]') &&
+      !event.target?.closest?.('input, textarea, select, button, dialog, .masthead, .history-section')) { event.preventDefault(); continueCoach(); return; }
   if (event.defaultPrevented || event.repeat || event.isComposing || event.metaKey || event.ctrlKey || event.altKey ||
       event.target?.closest('input, textarea, select, [contenteditable="true"], #settings, dialog, .masthead, .history-section') ||
       document.querySelector('dialog[open]') || !canSelect()) return;
@@ -711,20 +872,35 @@ $('settings').onclose = () => {
   if (!$('settings').open) { $('settings').hidden = true; $('settings-toggle').setAttribute('aria-expanded', 'false'); }
 };
 $('pacing').onchange = () => post('delay', {delay: Number($('pacing').value)});
-$('new-game').onclick = () => newLocalMatch();
+$('new-game').onclick = () => trainingMode ? enterTraining({fresh: true}).then(() => $('settings').close()) : newLocalMatch();
+$('coach-only-mistakes').checked = preferences.coachOnlyMistakes;
+$('coach-only-mistakes').onchange = () => { preferences = savePreferences({...preferences, coachOnlyMistakes: $('coach-only-mistakes').checked}); };
 $('worlds').onchange = async () => { if (!await newLocalMatch() && lastSave) $('worlds').value = botSelectionValue(lastSave); };
-$('retry').onclick = () => { if (writeAccess) resumeLocal(lastSave).catch(localFailure); else location.reload(); };
+$('retry').onclick = () => { if (!writeAccess) location.reload(); else if (trainingMode) boot(trainingSave, {training: true});
+  else if (rankedMode) boot(rankedSave, {ranked: true});
+  else resumeLocal(lastSave).catch(localFailure); };
+// Export: the save of the mode shown (a training match in training mode, the ranked series in the ranked mode).
 $('export').onclick = async () => {
-  if (!lastSave) return;
-  const blob = new Blob([JSON.stringify(await envelope(lastSave), null, 2)], {type: 'application/json'});
+  const save = modeSave();
+  if (!save) return;
+  const blob = new Blob([JSON.stringify(await envelope(save), null, 2)], {type: 'application/json'});
   const url = URL.createObjectURL(blob), link = document.createElement('a');
-  link.href = url; link.download = 'tuppi-tallennus.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  link.href = url; link.download = trainingMode ? 'tuppi-harjoittelu.json' : rankedMode ? 'tuppi-tasokoe.json' : 'tuppi-tallennus.json';
+  link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 $('import').onchange = async event => {
   try {
     const file = event.target.files[0]; if (!file) return;
     if (file.size > 10 * 1024 * 1024) throw new Error('Tallennustiedosto on liian suuri.');
     const save = await unwrap(JSON.parse(await file.text()));
+    if (save?.schema === trainingSchema) {
+      // An exported training match opens in the training tab (its own keys); the normal match is untouched.
+      if (!confirm('Avataanko harjoitusottelu? Nykyinen harjoitusottelu siirtyy palautuskopioksi. Tavallinen ottelusi säilyy ennallaan.')) return;
+      if (packagedRuntimeIdentity && save.identity !== packagedRuntimeIdentity) throw new Error('Harjoitusottelu tarvitsee sen alkuperäisen peliversion.');
+      worker?.terminate(); generation++; cancelReveal(); busy = true; await saveQueue.catch(() => {});
+      boot(save, {training: true, replace: true}); $('settings').close(); return;
+    }
+    if (save?.schema === rankedSaveSchema) throw new Error('Tasokokeen sarjaa ei voi avata tiedostosta (tulokset ovat vain tällä laitteella).');
     if (confirm('Avataanko tallennus? Nykyinen ottelu siirtyy palautuskopioksi ja korvaa aiemman palautuskopion.')) {
       await resumeLocal(save, true); $('settings').close();
     }
@@ -781,6 +957,17 @@ async function reloadLocalSave() {
   lastSave = record ? await unwrap(record) : null;
   replacementPending = false;
   durableIdentity = lastSave?.identity ?? null; saveIdentityKnown = true;
+  // The training match is separate: a damaged training record never blocks normal play.
+  trainingReadable = false; trainingSave = null; trainingRaw = false;
+  try {
+    const training = await readLocalRecord('training'); trainingRaw = Boolean(training); trainingReadable = true;
+    trainingSave = training ? await unwrap(training) : null;
+  } catch {}
+  rankedReadable = false; rankedSave = null; rankedRaw = false;
+  try {
+    const ranked = await readLocalRecord('ranked'); rankedRaw = Boolean(ranked); rankedReadable = true;
+    rankedSave = ranked ? await unwrap(ranked) : null;
+  } catch {}
   await refreshRecoveryCopy();
   entryReady = writeAccess;
   $('home-status').textContent = ''; $('home-status').classList.toggle('error', false); $('home-recovery').hidden = true;
@@ -886,14 +1073,21 @@ function analysisRequest(deal) {
     return {key: `${networkClient.session.match_ref}:${deal.index}:${networkClient.session.seat}`, deal: rebuilt,
       seat: networkClient.session.seat, expectedTricks: rebuilt.expectedTricks, stopAfterPlayed: conceded ? conceded.after_tricks * 4 : 52};
   }
+  if (trainingMode) {
+    // Training matches show the coach's stored feedback, without re-running a search.
+    const saved = trainingSave?.completed?.[deal.index], entries = (trainingSave?.coaching ?? []).filter(entry => entry.deal === deal.index);
+    if (!Array.isArray(saved?.cards) || !entries.length) return null;
+    return {key: `training:${deal.index}`, seat: 0, training: entries,
+      deal: {cards: saved.cards, dealer: saved.dealer, score: saved.score, actions: saved.actions}};
+  }
   const saved = lastSave?.completed?.[deal.index];
   if (!Array.isArray(saved?.cards) || !Array.isArray(saved.actions)) return null;
   return {key: `local:${saved.dealer}:${saved.cards.join(',')}`, seat: 0,
     deal: {cards: saved.cards, dealer: saved.dealer, score: saved.score, actions: saved.actions},
     stopAfterPlayed: saved.conceded ? saved.conceded.afterTricks * 4 : 52};
 }
-function showAnalysis(result) {
-  const shown = analysisPresentation(result);
+const analysisNote = $('analysis-note').textContent;
+function showAnalysis(result, shown = analysisPresentation(result)) {
   $('analysis-status').textContent = ''; $('analysis-progress').hidden = true;
   $('analysis-summary').textContent = shown.summary;
   $('analysis-list').replaceChildren(...shown.items.map(item => {
@@ -913,6 +1107,8 @@ function openAnalysis(deal) {
   }));
   showHands(false);
   analysisShown = request.key; openDialog('analysis');
+  $('analysis-note').textContent = request.training ? coachCaveat : analysisNote;
+  if (request.training) { showAnalysis(null, coachAnalysisPresentation(request.training)); return; }
   if (analysisCache.has(request.key)) { showAnalysis(analysisCache.get(request.key)); return; }
   $('analysis-list').replaceChildren(); $('analysis-summary').textContent = '';
   $('analysis-status').textContent = 'Analysoidaan botin täydellä haulla…';
@@ -1254,7 +1450,7 @@ async function startNetwork(command) {
     $('network-status').textContent = 'Paikallisen pelin tallennus ei onnistunut. Lataa siitä varmuuskopio asetuksista ennen pelitavan vaihtoa.';
     return;
   }
-  busy = true; worker?.terminate(); worker = null;
+  busy = true; worker?.terminate(); worker = null; trainingMode = false; rankedMode = false;
   generation++; cancelReveal(); networkRevealDeal = null; keyboard.reset(); selectedCard = null;
   lobbyConfiguration = null; lobbyRoom = null;
   pendingWrites = 0; saveFailed = false;
@@ -1449,6 +1645,14 @@ $('network-toggle').onclick = () => {
 $('network-toggle').disabled = !networkEnabled;
 $('home-toggle').onclick = showHome;
 $('home-local').onclick = enterLocalPlay;
+$('home-training').onclick = () => enterTraining();
+$('home-ranked').onclick = () => enterRanked();
+$('home-ranked-estimate').onclick = () => showRankedEstimate();
+$('ranked-estimate').onclick = () => showRankedEstimate();
+$('ranked-export').onclick = () => exportRankedResults();
+$('ranked-reset').onclick = () => resetRankedEstimate().catch(error => status(error.message, true));
+$('close-ranked').onclick = () => $('ranked-dialog').close();
+$('home-training-new').onclick = () => enterTraining({fresh: true});
 $('home-online').onclick = async () => {
   if (!entryReady || !networkEnabled || entryPending || navigationPending) return;
   navigationToken++;

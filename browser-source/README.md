@@ -51,3 +51,9 @@ Nelli 1.8: the release-candidate line (Heidi 1.7's sooli searches, the broad sea
 showing fix, the speed work, the coach analysis export) and mode 8's opt-in sooli searches (Nelli 2.0). models.json gains
 the role-2 record "a0" (the A0 actor). The hosted `ai/` is from TuppiAI-rel20-20261213 with the tools of TuppiBrowser-rel20-20261213. The Nelli 1.8
 runtime (737e128c...) and the earlier ones stay retained.
+
+Trainrank release (training tab with the Heidi 2.0 coach, ranked mode Tasokoe): the current runtime `f1dca2f4...` is a WASM rebuild
+from the native sources of TuppiAI 9cc7906 (TuppiAI-trainrank-20261213), snapshotted here: tb_analyse
+version 2 (Heidi 2.0's broad searches traced, their counters restored) and the face-up solver's table at 16 bits in the
+browser build (-DTC_DD_WR_TABLE_BITS=16; exact). Every bot's decisions are unchanged. The hosted `ai/` and `engine/` are
+those of the rel20 release (unchanged). The rel20 runtime (02234444...) and the earlier ones stay retained.

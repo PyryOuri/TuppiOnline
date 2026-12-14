@@ -540,3 +540,26 @@ dialog > p { line-height: 1.6; }
 
 .viewer-teams { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 4px 0 8px; }
 .viewer-teams label { display: flex; flex-direction: column; gap: 3px; font-size: .9em; }
+
+/* Training tab: the coach's feedback panel (coach.mjs). */
+.home-option label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 14px; }
+.coach-panel { margin: 12px 0 4px; padding: 12px 14px; border: 1px solid #d5dbde; border-radius: 12px; background: #f7faf6; display: grid; gap: 6px; }
+.coach-panel p { margin: 0; }
+.coach-heading { display: flex; justify-content: space-between; align-items: baseline; }
+.coach-verdict strong { font-size: 17px; }
+.coach-verdict[data-verdict="same"] strong, .coach-verdict[data-verdict="unclear"] strong { color: #2c6e3f; }
+.coach-verdict[data-verdict="inaccuracy"] strong { color: var(--amber-text); }
+.coach-verdict[data-verdict="mistake"] strong { color: var(--rami); }
+.coach-pending { color: var(--muted); font-style: italic; }
+.coach-gap, .coach-summary { font-variant-numeric: tabular-nums; }
+.coach-summary { font-weight: 600; }
+.coach-details summary { cursor: pointer; font-size: 14px; }
+.coach-table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0; font-variant-numeric: tabular-nums; }
+.coach-table th, .coach-table td { text-align: left; padding: 3px 6px; border-bottom: 1px solid #e3e7e9; }
+.coach-table tr.player td:first-child { font-weight: 600; }
+.coach-table tr.heidi td { background: #eaf3ec; }
+.coach-bar { display: inline-block; height: 8px; margin-right: 6px; border-radius: 4px; vertical-align: middle; background: var(--nolo); }
+.coach-bar.negative { background: var(--rami); }
+.coach-reasons { margin: 4px 0; padding-left: 18px; font-size: 14px; display: grid; gap: 3px; }
+.coach-note { color: var(--muted); font-size: 13px; }
+#coach-continue { justify-self: start; min-width: 120px; }

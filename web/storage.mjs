@@ -27,8 +27,13 @@ export async function unwrap(record) {
   return record.save;
 }
 
+// The local matches' keys: the normal match (current, with its recovery copy previous) and the training
+// tab's match (training, with training-previous) and the ranked mode's series (ranked, with ranked-previous).
+// A training match or ranked series never touches the normal pair.
+export const localRecordKeys = {current: 'previous', training: 'training-previous', ranked: 'ranked-previous'};
+const localKeys = Object.entries(localRecordKeys).flat();
 export async function readLocalRecord(key = 'current') {
-  if (!['current', 'previous'].includes(key)) throw new Error('Tuntematon paikallinen tallennus.');
+  if (!localKeys.includes(key)) throw new Error('Tuntematon paikallinen tallennus.');
   const db = await open();
   return new Promise((resolve, reject) => {
     const request = db.transaction('saves').objectStore('saves').get(key);
@@ -36,12 +41,14 @@ export async function readLocalRecord(key = 'current') {
   });
 }
 
-export async function load() {
-  const record = await readLocalRecord();
+export async function load(key = 'current') {
+  const record = await readLocalRecord(key);
   return record ? unwrap(record) : null;
 }
 
-export async function store(save, {replace = false} = {}) {
+export async function store(save, {replace = false, key = 'current'} = {}) {
+  if (!Object.hasOwn(localRecordKeys, key)) throw new Error('Tuntematon paikallinen tallennus.');
+  const previousKey = localRecordKeys[key];
   const record = await envelope(save), db = await open();
   await new Promise((resolve, reject) => {
     const transaction = db.transaction('saves', 'readwrite');
@@ -50,12 +57,12 @@ export async function store(save, {replace = false} = {}) {
       // Copy and replacement commit together. A quota/abort failure preserves
       // both the old match and its previous recovery copy, including raw data
       // whose integrity check failed. Never touch the separate network key.
-      const request = saves.get('current');
+      const request = saves.get(key);
       request.onsuccess = () => {
-        if (request.result && JSON.stringify(request.result) !== JSON.stringify(record)) saves.put(request.result, 'previous');
-        saves.put(record, 'current');
+        if (request.result && JSON.stringify(request.result) !== JSON.stringify(record)) saves.put(request.result, previousKey);
+        saves.put(record, key);
       };
-    } else saves.put(record, 'current');
+    } else saves.put(record, key);
     transaction.oncomplete = resolve; transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error ?? new Error('Tallennus keskeytyi.'));
   });

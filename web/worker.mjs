@@ -1,8 +1,9 @@
 import {Runtime} from './runtime.mjs';
-import {LocalSession, analyseDeal, shuffledDeck} from './session.mjs';
+import {LocalSession, TrainingSession, RankedSession, trainingSaveSchema, trainingCoachBots, analyseDeal, shuffledDeck} from './session.mjs';
+import {rankedPool, rankedSaveSchema, rankedValidatePool} from './ranked.mjs';
 import {buildTimeline, TimelineBuilder} from './timeline.mjs';
 
-let session, generation = 0, delay = 350, running = false, finishReveal;
+let session, generation = 0, delay = 350, running = false, finishReveal, finishCoach;
 let checkpointId = 0, durableCheckpoint = Promise.resolve();
 const checkpoints = new Map();
 const send = (type, payload) => postMessage({type, generation, ...payload});
@@ -102,6 +103,20 @@ async function runBotMatch(data) {
   finally { if (botGame === game) botGame = null; }
 }
 
+// The ranked mode's deal pool (ranked.mjs rankedPool): fetched once, checked against its SHA-256 and structure.
+let rankedPoolLoaded = null;
+async function loadRankedPool() {
+  if (!rankedPoolLoaded) rankedPoolLoaded = (async () => {
+    const response = await fetch(new URL('./' + rankedPool.file, import.meta.url));
+    if (!response.ok) throw new Error('Tasokokeen jakopaketin lataus epäonnistui.');
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
+    if (digest !== rankedPool.sha256) throw new Error('Tasokokeen jakopaketin tarkistus epäonnistui.');
+    return rankedValidatePool(JSON.parse(new TextDecoder().decode(bytes)));
+  })().catch(error => { rankedPoolLoaded = null; throw error; });
+  return rankedPoolLoaded;
+}
+
 self.onmessage = async ({data}) => {
   if (data.type === 'analyse') { analysisQueue = analysisQueue.then(() => runAnalysis(data)); return; }
   if (data.type === 'botmatch-start') { runBotMatch(data); return; }
@@ -120,6 +135,10 @@ self.onmessage = async ({data}) => {
   if (data.type === 'reveal-done' && data.generation === generation && finishReveal) {
     const finish = finishReveal; finishReveal = null; finish(); return;
   }
+  // The player has read the coach's feedback (training matches).
+  if (data.type === 'coach-continue' && data.generation === generation) {
+    const finish = finishCoach; finishCoach = null; finish?.(); return;
+  }
   if (data.type === 'delay' && session && data.generation === generation) {
     if (Number.isFinite(data.delay)) delay = Math.max(0, Math.min(3000, data.delay));
     return;
@@ -129,13 +148,35 @@ self.onmessage = async ({data}) => {
   try {
     if (data.type === 'init') {
       generation = data.generation; delay = data.delay ?? 350;
+      const training = data.mode === 'training', ranked = data.mode === 'ranked';
+      const schema = training ? trainingSaveSchema : ranked ? rankedSaveSchema : 'tuppi.browser.save.v1';
+      if (data.save && data.save.schema !== schema) throw new Error('Tallennus ei sovi tähän pelitapaan.');
+      const pool = ranked ? await loadRankedPool() : null;
+      // Ranked: Heidi 2.0 at the pool's configuration (64 worlds, PIB4, the person at seat 0).
+      if (ranked && (data.save?.bot ?? data.bot) !== pool.bot) throw new Error('Tasokokeen botti ei täsmää jakopakettiin.');
       send('loading', {message: 'Ladataan paikallinen botti…'});
       const runtime = await Runtime.create({worlds: data.worlds, bot: data.save?.bot ?? data.bot ?? 'legacy',
         inference: data.save ? (data.save.inference ?? 4) : (data.inference ?? 8),
         bids: data.save ? (data.save.bids ?? 0) : (data.bids ?? 0),
         singleInference: data.save ? null : (data.singleInference ?? null),
         progress: message => send('loading', {message})});
-      session = new LocalSession(runtime, {
+      // Training: the coach analyses in the game runtime when the opponents are its own bot, otherwise
+      // in a second runtime (64 worlds, the person at seat 0) that follows the game.
+      let coach = null;
+      const coachBot = data.save?.coachBot ?? data.coachBot;
+      if (training) {
+        if (!trainingCoachBots.includes(coachBot)) throw new Error('Valmentajaa ei tunnisteta.');
+        // Feature detection: runtimes built before the coach have no tb_analyse.
+        if (typeof runtime.m._tb_analyse !== 'function') throw new Error('Tämä peliversio ei tue harjoittelua.');
+        send('loading', {message: 'Ladataan valmentaja…'});
+        coach = runtime.bot === coachBot ? runtime : await Runtime.create({worlds: 64, bot: coachBot, humanSeats: [0],
+          progress: message => send('loading', {message})});
+      }
+      const Session = training ? TrainingSession : ranked ? RankedSession : LocalSession;
+      session = new Session(runtime, {
+        ...(training ? {coach, coachBot, worlds: data.save?.coachWorlds ?? data.coachWorlds ?? 128,
+          waitCoach: () => new Promise(resolve => { finishCoach = resolve; })} : {}),
+        ...(ranked ? {pool, poolId: rankedPool.sha256} : {}),
         checkpoint: save => {
           const id = ++checkpointId;
           durableCheckpoint = new Promise((resolve, reject) => checkpoints.set(id, {resolve, reject}));
@@ -143,13 +184,16 @@ self.onmessage = async ({data}) => {
           send('checkpoint', {save, checkpointId: id});
         },
         update: view => send('view', {view}),
-        pause: async () => { await durableCheckpoint; await new Promise(resolve => setTimeout(resolve, delay)); },
+        // `spent`: milliseconds the session already used before this bot move (the coach's analysis), taken
+        // off the pacing delay.
+        pause: async (spent = 0) => { await durableCheckpoint; await new Promise(resolve => setTimeout(resolve, Math.max(0, delay - spent))); },
         reveal: () => {
           const shown = new Promise(resolve => { finishReveal = resolve; });
           return Promise.all([durableCheckpoint, shown]);
         },
       });
       if (data.save) { session.restore(data.save); await session.advance(); }
+      else if (ranked) { session.begin(); await session.advance(); }
       else session.start(shuffledDeck());
       await durableCheckpoint; send('ready', {});
     } else if (!session || data.generation !== generation) {
@@ -159,7 +203,10 @@ self.onmessage = async ({data}) => {
     } else if (data.type === 'concede') {
       session.concede();
     } else if (data.type === 'next') {
-      session.next(shuffledDeck());
+      if (session instanceof RankedSession) { session.next(); await session.advance(); }
+      else session.next(shuffledDeck());
+    } else if (data.type === 'ranked-reset' && session instanceof RankedSession) {
+      session.resetEstimate();
     }
     await durableCheckpoint;
   } catch (error) { send('error', {message: error.message}); }
